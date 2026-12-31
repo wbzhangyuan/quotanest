@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "QuotaNest Gemini App Bridge",
+  "version": "1.0.1",
+  "description": "在浏览器内低频只读 Gemini App 用量（gemini.google.com/usage），仅将纯数值进度推送给本机 QuotaNest（127.0.0.1），不传出任何 Cookie 或登录凭证。",
+  "minimum_chrome_version": "120",
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": ["alarms", "storage"],
+  "host_permissions": [
+    "https://gemini.google.com/*",
+    "https://www.gstatic.com/bg3/boq-bard-web/*",
+    "http://127.0.0.1:47835/*"
+  ],
+  "action": {
+    "default_title": "QuotaNest Gemini App Bridge",
+    "default_popup": "popup.html"
+  }
+}

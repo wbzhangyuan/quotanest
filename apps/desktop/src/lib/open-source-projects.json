@@ -1,0 +1,26 @@
+[
+  {
+    "id": "agent-hud-open",
+    "name": "agent-hud-open",
+    "description": "AI 编码工具的额度采集与用量统计参考。",
+    "url": "https://github.com/jazzenchen/agent-hud-open"
+  },
+  {
+    "id": "cc-switch",
+    "name": "cc-switch",
+    "description": "用量成本、缓存命中率与速度统计参考。",
+    "url": "https://github.com/farion1231/cc-switch"
+  },
+  {
+    "id": "stats",
+    "name": "Stats",
+    "description": "macOS 系统资源监控的采集方法参考。",
+    "url": "https://github.com/exelban/stats"
+  },
+  {
+    "id": "traffic-monitor",
+    "name": "TrafficMonitor",
+    "description": "Windows 任务栏监控展示与兼容性参考。",
+    "url": "https://github.com/zhongyang219/TrafficMonitor"
+  }
+]

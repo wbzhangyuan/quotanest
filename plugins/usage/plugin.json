@@ -1,0 +1,111 @@
+{
+  "id": "usage",
+  "name": "AI 额度与用量",
+  "version": "0.1.30",
+  "apiVersion": "^1.8.0",
+  "dataVersion": 1,
+  "platforms": [],
+  "ui": "ui/index.js",
+  "css": "ui/style.css",
+  "backend": null,
+  "permissions": [
+    "preferences.read",
+    "usage.read",
+    "usage.settings",
+    "usage.export",
+    "notifications.read",
+    "notifications.send"
+  ],
+  "dependencies": {},
+  "contributions": [
+    {
+      "id": "card",
+      "slot": "popover",
+      "title": "Token 用量",
+      "order": 10
+    },
+    {
+      "id": "workspace",
+      "slot": "dashboard",
+      "page": "workspace",
+      "title": "额度与用量",
+      "order": 10
+    },
+    {
+      "id": "sources",
+      "slot": "settings",
+      "page": "sources",
+      "title": "AI 来源",
+      "order": 2
+    },
+    {
+      "id": "quota-fetch",
+      "slot": "settings",
+      "page": "quota-fetch",
+      "title": "套餐余额",
+      "description": "控制套餐余额读取开关，并按模型与账号设置额度获取频率。",
+      "order": 5
+    },
+    {
+      "id": "menu",
+      "slot": "settings",
+      "page": "menu",
+      "title": "菜单栏",
+      "order": 10
+    },
+    {
+      "id": "display",
+      "slot": "settings",
+      "page": "popover",
+      "title": "弹窗显示",
+      "order": 10
+    },
+    {
+      "id": "dashboard-display",
+      "slot": "settings",
+      "page": "dashboard",
+      "title": "主界面显示",
+      "order": 20
+    },
+    {
+      "id": "alerts",
+      "slot": "settings",
+      "page": "notifications",
+      "title": "AI 额度预警规则",
+      "icon": "bell",
+      "description": "按模型和账号设置文字预警、预警通知、预警阈值与推送频率。",
+      "order": 10
+    },
+    {
+      "id": "codex",
+      "slot": "menubar",
+      "title": "Codex",
+      "metric": "codex"
+    },
+    {
+      "id": "claude",
+      "slot": "menubar",
+      "title": "Claude",
+      "metric": "claude"
+    },
+    {
+      "id": "claudefable",
+      "slot": "menubar",
+      "title": "Claude Fable",
+      "metric": "claudeFable"
+    },
+    {
+      "id": "antigravity",
+      "slot": "menubar",
+      "title": "Antigravity",
+      "metric": "antigravity"
+    },
+    {
+      "id": "todaytokens",
+      "slot": "menubar",
+      "title": "今日 Token",
+      "metric": "todayTokens"
+    }
+  ],
+  "files": {}
+}

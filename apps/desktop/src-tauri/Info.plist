@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>在弹窗日历中显示您的 macOS 日程；应用只读取日程，不修改或上传日历内容。</string>
+  <key>CFBundleURLTypes</key><array><dict>
+    <key>CFBundleURLName</key><string>dev.quotanest.desktop.widget-settings</string>
+    <key>CFBundleURLSchemes</key><array><string>quotanest</string></array>
+  </dict></array>
+</dict></plist>

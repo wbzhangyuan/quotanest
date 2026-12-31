@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HudEvent",
+  "description": "服务端判定值得通知用户的一件事。客户端只负责展示，从不重新推导。",
+  "type": "object",
+  "properties": {
+    "at": {
+      "description": "事件发生时间（UTC）。",
+      "type": "string"
+    },
+    "body": {
+      "description": "正文，未知时为 `None`。",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "kind": {
+      "description": "事件种类。",
+      "$ref": "#/$defs/HudEventKind"
+    },
+    "sessionId": {
+      "description": "关联的会话标识，未知时为 `None`。",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "title": {
+      "description": "标题，供客户端直接展示。",
+      "type": "string"
+    },
+    "vendor": {
+      "description": "该事件所属的 Agent 厂商。",
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "vendor",
+    "at",
+    "title"
+  ],
+  "$defs": {
+    "HudEventKind": {
+      "description": "事件种类。序列化成 camelCase 的变体名。",
+      "oneOf": [
+        {
+          "description": "一个回合完成了。",
+          "type": "string",
+          "const": "turnCompleted"
+        },
+        {
+          "description": "某个额度窗口偏低。",
+          "type": "string",
+          "const": "quotaLow"
+        },
+        {
+          "description": "某个额度窗口已耗尽。",
+          "type": "string",
+          "const": "quotaExhausted"
+        }
+      ]
+    }
+  }
+}

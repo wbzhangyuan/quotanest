@@ -1,0 +1,69 @@
+{
+  "id": "system",
+  "name": "系统监控",
+  "version": "0.1.5",
+  "apiVersion": "^1.2.0",
+  "dataVersion": 1,
+  "platforms": [],
+  "ui": "ui/index.js",
+  "css": "ui/style.css",
+  "backend": null,
+  "permissions": [
+    "preferences.read",
+    "system.read",
+    "system.settings"
+  ],
+  "dependencies": {},
+  "contributions": [
+    {
+      "id": "memory",
+      "slot": "popover",
+      "title": "内存",
+      "order": 40
+    },
+    {
+      "id": "preferences",
+      "slot": "settings",
+      "page": "menu",
+      "title": "系统监控",
+      "order": 20
+    },
+    {
+      "id": "cpu",
+      "slot": "menubar",
+      "title": "cpu",
+      "metric": "cpu"
+    },
+    {
+      "id": "gpu",
+      "slot": "menubar",
+      "title": "gpu",
+      "metric": "gpu"
+    },
+    {
+      "id": "ram",
+      "slot": "menubar",
+      "title": "ram",
+      "metric": "ram"
+    },
+    {
+      "id": "disk",
+      "slot": "menubar",
+      "title": "DISK",
+      "metric": "disk"
+    },
+    {
+      "id": "upload",
+      "slot": "menubar",
+      "title": "upload",
+      "metric": "upload"
+    },
+    {
+      "id": "download",
+      "slot": "menubar",
+      "title": "download",
+      "metric": "download"
+    }
+  ],
+  "files": {}
+}

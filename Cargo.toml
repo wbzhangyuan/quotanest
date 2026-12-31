@@ -1,0 +1,66 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/desktop/src-tauri", "plugins/pomodoro/backend", "plugins/skill-usage/backend"]
+
+[workspace.package]
+edition = "2024"
+version = "0.11.0"
+rust-version = "1.98"
+# 仓库许可待定（见 README「许可」），暂不声明 license，也不允许误发到 crates.io。
+publish = false
+
+[workspace.dependencies]
+quotanest-protocol = { path = "crates/quotanest-protocol" }
+quotanest-core = { path = "crates/quotanest-core" }
+quotanest-collector = { path = "crates/quotanest-collector" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+schemars = "1.2"
+ts-rs = "12"
+hmac = "0.12"
+sha2 = "0.10"
+# 迁移第 3 步：端口层与应用层需要的异步基建。core 只开 time / sync / macros / rt，
+# 不碰 net / fs / process——那些是 server 包的事。
+tokio = { version = "1", features = ["time", "sync", "macros", "rt"] }
+# 端口 trait 必须 dyn 兼容（Registry 存 `Arc<dyn AgentAdapter>`、出口上下文存 `Arc<dyn Clock>`），
+# 而 RPITIT 的 `-> impl Future` 不是 dyn 兼容的，所以用它把 `async fn` 脱糖成装箱 future。
+async-trait = "0.1"
+
+# 迁移第 4 步：局域网出口。HTTP 路由与 WebSocket 升级用 axum（docs/06 已定），
+# 拆 WebSocket 的收发两半要 futures-util 的 StreamExt / SinkExt，
+# 启动横幅要列出本机非回环 IPv4 地址（Dart 的 NetworkInterface.list）用 if-addrs。
+axum = { version = "0.8", features = ["ws"] }
+futures-util = "0.3"
+if-addrs = "0.15"
+# 只给测试用：真 WebSocket 客户端，照 Dart 测试的做法连 127.0.0.1。
+# HTTP 那几条用例自己拼请求行（见 tests/lan_outlet.rs），不必为三个 GET 拖一个 HTTP 客户端进来。
+tokio-tungstenite = "0.30"
+
+# 迁移第 4 步：平台层。目录监听用 notify（Dart 那边是 package:watcher）；
+# POSIX 的两段式结束要发 SIGTERM，tokio 只给得了 SIGKILL（start_kill），所以要 libc。
+notify = "8.2"
+libc = "0.2"
+# 只给测试用：文件系统与子进程那几条用例要真目录，用完即删。
+tempfile = "3"
+
+# 迁移第 4 步：配置文件里的配对令牌、服务端 id 与 HMAC 密钥要随机生成，
+# 对应 Dart 的 `Random.secure()`——直接取操作系统的 CSPRNG，不引整个 rand。
+getrandom = "0.3"
+
+# 迁移第 5 步：存档换 SQLite（docs/09）。`bundled` 把 SQLite 的 C 源码一起编进来，
+# 不依赖系统上装没装 sqlite3、装的是哪个版本——mac / win / linux 三平台拿到的
+# 行为完全一致，也省掉交叉编译时找系统库的麻烦。只有 server 包用它。
+rusqlite = { version = "0.40", features = ["bundled"] }
+
+# 迁移第 5 步：桌面壳 apps/desktop。只有 quotanest-desktop 用得到这四个，
+# collector 与 core 一律不许依赖 tauri（依赖方向 desktop → collector → core → protocol）。
+# `tray-icon` 是托盘常驻要的，`image-png` 让托盘图标能直接从 PNG 字节构造
+# （macOS 的模板图标是一张单独的单色 PNG，不走窗口图标）。
+tauri = { version = "2.11", features = ["tray-icon", "image-png"] }
+tauri-build = { version = "2.6", features = [] }
+# 弹窗要挂到托盘图标的位置：mac 在菜单栏下方、win 在任务栏上方，
+# 屏幕边界与多显示器的换算由插件做，本仓库只选一个 `Position`。
+tauri-plugin-positioner = { version = "2.3", features = ["tray-icon"] }
+# 第二个实例不另起一套采集（端口与 store.sqlite 都是独占的），只把已有的弹窗显示出来。
+tauri-plugin-single-instance = "2.4"

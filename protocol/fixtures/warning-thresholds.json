@@ -1,0 +1,51 @@
+[
+  {
+    "rule": null,
+    "fallback": [
+      20,
+      0
+    ],
+    "expected": [
+      20,
+      0
+    ]
+  },
+  {
+    "rule": {
+      "enabled": true,
+      "percent": 35
+    },
+    "fallback": [
+      20,
+      0
+    ],
+    "expected": [
+      35,
+      0
+    ]
+  },
+  {
+    "rule": {
+      "enabled": false,
+      "percent": 35
+    },
+    "fallback": [
+      20,
+      0
+    ],
+    "expected": [
+      0
+    ]
+  },
+  {
+    "rule": {
+      "enabled": true,
+      "percent": 99
+    },
+    "fallback": [],
+    "expected": [
+      99,
+      0
+    ]
+  }
+]

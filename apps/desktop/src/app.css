@@ -1,0 +1,203 @@
+/* 原生透明窗口承载圆角面板；语义颜色跟随系统浅色与深色模式。 */
+:root {
+  --bg: #f5f4f3;
+  --surface: linear-gradient(145deg, rgb(253 250 247 / 0.97), rgb(239 242 247 / 0.97));
+  --fg: #232b38;
+  --fg-muted: #535d6b;
+  --fg-dim: #68717e;
+  --line: rgb(78 88 108 / 0.14);
+  --rim: rgb(102 110 126 / 0.28);
+  --inner-rim: rgb(255 255 255 / 0.8);
+  --track: rgb(100 110 128 / 0.15);
+  /* 鸿蒙蓝为品牌主色，深色模式提高前景亮度以保证可读性。 */
+  --brand-blue: #0a59f7;
+  --accent: var(--brand-blue);
+  --accent-button: var(--brand-blue);
+  --accent-on-button: #ffffff;
+  /* Token 构成使用独立色相，条形与图例共用，避免相邻蓝色难以区分。 */
+  --token-input: #0a59f7;
+  --token-output: #c65d08;
+  --token-cache-read: #16836b;
+  --token-cache-write: #9454bf;
+  --warn: #f4ad3f;
+  --danger: #ce443e;
+  --dot-on: var(--accent);
+  --dot-ring: rgb(10 89 247 / 0.12);
+  --dot-off: #969ba4;
+  --action-bg: rgb(110 103 108 / 0.09);
+  --hover: rgb(89 103 119 / 0.12);
+  --active: rgb(89 103 119 / 0.18);
+  --segment-bg: #f5f7fb;
+  --segment-line: #e9edf5;
+  --segment-selected: #fff;
+  --segment-fg: #18213f;
+  --segment-muted: #66718a;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+  color-scheme: light dark;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #25282e;
+    --surface: linear-gradient(145deg, rgb(43 45 51 / 0.98), rgb(32 37 45 / 0.98));
+    --fg: #eff1f6;
+    --fg-muted: #c4cad3;
+    --fg-dim: #a7afba;
+    --line: rgb(208 220 239 / 0.14);
+    --rim: rgb(203 215 235 / 0.24);
+    --inner-rim: rgb(255 255 255 / 0.04);
+    --track: rgb(206 220 241 / 0.15);
+    --accent: #75aaff;
+    --token-input: #75aaff;
+    --token-output: #ffb454;
+    --token-cache-read: #48c9a6;
+    --token-cache-write: #c995f0;
+    --dot-ring: rgb(117 170 255 / 0.16);
+    --warn: #f6b74e;
+    --danger: #ff8176;
+    --dot-off: #858c98;
+    --action-bg: rgb(216 224 239 / 0.08);
+    --hover: rgb(216 224 239 / 0.12);
+    --active: rgb(216 224 239 / 0.18);
+    --segment-bg: #283145;
+    --segment-line: #303c51;
+    --segment-selected: #202838;
+    --segment-fg: #e6edfc;
+    --segment-muted: #a5b2cb;
+  }
+}
+/* 托盘面板使用不透明纯色，透明窗口仅承载圆角外缘；L0 画布 / L1 插件卡 / L2 内块三层契约。 */
+:root[data-window="popover"] {
+  --surface: #ffffff;
+  --popover-bg: #f5f8fc;
+  --popover-card: #ffffff;
+  --popover-inset: #f8fafd;
+  --popover-subtile: #ffffff;
+  --popover-card-line: #e6ecf5;
+  --popover-inset-line: #e8eef7;
+  --popover-subtile-line: #eaeff7;
+  --popover-shadow: rgb(20 35 70 / 0.04);
+  --popover-pill-neutral-bg: #f1f5fa;
+  --popover-pill-neutral-fg: #55637a;
+  --popover-accent-soft: #ebf2ff;
+  --popover-ag-soft: #e0f2fe;
+  --popover-ag-fg: #0284c7;
+  --popover-ag-bar-soft: #67c5f7;
+  --pomodoro-ring: #ff725f;
+  --pomodoro-badge: #e3f7ee;
+  --pomodoro-status: #0e7c52;
+  --calendar-highlight: #f6f8fc;
+  --calendar-festival: #78635e;
+  --calendar-rest: #059669;
+  --memory-bar-fill: linear-gradient(90deg, #0a59f7 0%, #3b82f6 70%, #f59e0b 100%);
+  --memory-proc-bar: #60a5fa;
+  --memory-row-stripe: #fafbfd;
+}
+/* 主界面与设置窗口共用纯色内容、侧栏与控件，覆盖子页面及弹窗。 */
+:root[data-window="settings"],
+:root[data-window="main"] {
+  --bg: #f7f7f7;
+  --surface: #ffffff;
+  --settings-sidebar-bg: #f5f5f5;
+  --action-bg: #f1f1f1;
+  --line: rgb(0 0 0 / 0.1);
+  --rim: rgb(0 0 0 / 0.18);
+  --hover: rgb(0 0 0 / 0.06);
+  --active: rgb(0 0 0 / 0.1);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-window="popover"] {
+    --surface: #1e2533;
+    --popover-bg: #161b24;
+    --popover-card: #1e2533;
+    --popover-inset: #19202d;
+    --popover-subtile: #222a3a;
+    --popover-card-line: #2d384c;
+    --popover-inset-line: #2a3447;
+    --popover-subtile-line: #313d54;
+    --popover-shadow: rgb(0 0 0 / 0.22);
+    --popover-pill-neutral-bg: #273144;
+    --popover-pill-neutral-fg: #b4c0d4;
+    --popover-accent-soft: rgb(117 170 255 / 0.16);
+    --popover-ag-soft: rgb(56 189 248 / 0.16);
+    --popover-ag-fg: #7dd3fc;
+    --popover-ag-bar-soft: #38bdf8;
+    --pomodoro-ring: #ff8b7c;
+    --pomodoro-badge: #1c4033;
+    --pomodoro-status: #71dfad;
+    --calendar-highlight: #242d3e;
+    --calendar-festival: #d1b7aa;
+    --calendar-rest: #34d399;
+    --memory-bar-fill: linear-gradient(90deg, #5294ff 0%, #75aaff 70%, #f6b74e 100%);
+    --memory-proc-bar: #60a5fa;
+    --memory-row-stripe: rgb(255 255 255 / 0.03);
+  }
+  :root[data-window="settings"],
+  :root[data-window="main"] {
+    --bg: #2a2a2a;
+    --surface: #202020;
+    --settings-sidebar-bg: #181818;
+    --action-bg: #303030;
+    --line: rgb(255 255 255 / 0.12);
+    --rim: rgb(255 255 255 / 0.22);
+    --hover: rgb(255 255 255 / 0.08);
+    --active: rgb(255 255 255 / 0.12);
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+:root[data-window="popover"] body {
+  background: transparent;
+}
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* 各页面共用截图中的分段样式；尺寸由所在区域按密度设置。 */
+.segmented-control[class] {
+  display: flex;
+  gap: 0;
+  padding: 0;
+  max-width: 100%;
+  border: 1px solid var(--segment-line);
+  border-radius: 5px;
+  background: var(--segment-bg);
+}
+.segmented-control[class] > button[aria-pressed] {
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--segment-muted);
+  font-weight: 400;
+  white-space: nowrap;
+  box-shadow: none;
+}
+.segmented-control[class] > button[aria-pressed="false"]:hover:not(:disabled) {
+  background: var(--hover);
+}
+.segmented-control[class] > button[aria-pressed="true"] {
+  background: var(--segment-selected);
+  color: var(--segment-fg);
+  box-shadow: 0 1px 3px #1522410a;
+}
+.segmented-control[class] > button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.segmented-control[class] > button:disabled {
+  opacity: .45;
+  cursor: default;
+}

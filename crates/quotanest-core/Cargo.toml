@@ -1,0 +1,25 @@
+[package]
+name = "quotanest-core"
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+quotanest-protocol = { workspace = true }
+chrono = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+hmac = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true }
+async-trait = { workspace = true }
+
+[dev-dependencies]
+# `test-util` 才有 `#[tokio::test(start_paused = true)]` 的虚拟时钟：
+# 整个应用层的用例靠它把「睡 60 秒」变成不花真实时间，也不必手写 settle 轮数。
+#
+# `rt-multi-thread` 是 `tests/scheduler_concurrency.rs` 要的：那条用例必须让两条线
+# 真的落在不同线程上同时跑，单线程运行时结构上撞不出并发缺陷。生产侧本来就是多线程
+# （`quotanest-cli` 的 `#[tokio::main]`），这里只是让用例跑在同一种运行时上。
+tokio = { workspace = true, features = ["test-util", "rt-multi-thread"] }

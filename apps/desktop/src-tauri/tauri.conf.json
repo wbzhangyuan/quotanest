@@ -1,0 +1,77 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "QuotaNest",
+  "version": "0.11.0",
+  "identifier": "dev.quotanest.desktop",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "beforeBuildCommand": "pnpm build",
+    "devUrl": "http://localhost:1420",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "security": {
+      "csp": null
+    },
+    "windows": [
+      {
+        "label": "popover",
+        "title": "QuotaNest",
+        "width": 520,
+        "height": 440,
+        "resizable": false,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false,
+        "focus": false,
+        "shadow": true,
+        "transparent": true
+      },
+      {
+        "label": "main",
+        "title": "QuotaNest",
+        "width": 1280,
+        "height": 860,
+        "minWidth": 760,
+        "minHeight": 600,
+        "resizable": true,
+        "visible": false
+      },
+      {
+        "label": "settings",
+        "title": "\u8bbe\u7f6e",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 720,
+        "minHeight": 500,
+        "resizable": true,
+        "visible": false
+      }
+    ],
+    "macOSPrivateApi": true
+  },
+  "bundle": {
+    "active": true,
+    "macOS": {
+      "minimumSystemVersion": "14.0"
+    },
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../../../target/plugin-packages/pomodoro.qn": "plugins/pomodoro.qn",
+      "../../../target/plugin-packages/calendar.qn": "plugins/calendar.qn",
+      "../../../target/plugin-packages/usage.qn": "plugins/usage.qn",
+      "../../../target/plugin-packages/system.qn": "plugins/system.qn",
+      "../../../target/plugin-packages/notch.qn": "plugins/notch.qn",
+      "../../../target/plugin-packages/skill-usage.qn": "plugins/skill-usage.qn"
+    }
+  }
+}

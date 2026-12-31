@@ -1,0 +1,204 @@
+name: Build & Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Resolve Release Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read app version from tauri.conf.json
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          ver="$(python3 -c 'import json; print(json.load(open("apps/desktop/src-tauri/tauri.conf.json"))["version"])')"
+          echo "Resolved version: $ver"
+          if [[ "${GITHUB_REF_TYPE:-}" == "tag" && "${GITHUB_REF_NAME:-}" != "v${ver}" ]]; then
+            echo "::warning::Tag ${GITHUB_REF_NAME} differs from tauri.conf.json version v${ver}; using ${ver} for artifact names."
+          fi
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+
+  build-macos:
+    name: Build macOS (arm64 DMG)
+    needs: prepare
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-macos-arm64
+
+      - name: Install frontend dependencies
+        run: pnpm --dir apps/desktop install --frozen-lockfile
+
+      - name: Verify frontend & bundled plugins
+        run: |
+          pnpm --dir apps/desktop check
+          pnpm --dir apps/desktop plugin:check
+          pnpm --dir apps/desktop test
+
+      - name: Build macOS DMG installer via Tauri
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm --dir apps/desktop build
+          npx --yes @tauri-apps/cli@2 build --ci --config apps/desktop/src-tauri/tauri.conf.json --bundles dmg --target aarch64-apple-darwin
+
+      - name: Stage and verify macOS DMG
+        shell: bash
+        env:
+          APP_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          dmg_src="$(find target/aarch64-apple-darwin/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)"
+          if [[ -z "$dmg_src" || ! -f "$dmg_src" ]]; then
+            echo "::error::No macOS DMG found under target/aarch64-apple-darwin/release/bundle/dmg"
+            exit 1
+          fi
+          mkdir -p release-dist
+          dmg_out="release-dist/QuotaNest-${APP_VERSION}-macOS-arm64.dmg"
+          cp "$dmg_src" "$dmg_out"
+          hdiutil verify "$dmg_out"
+          ls -lh "$dmg_out"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64-installer
+          path: release-dist/QuotaNest-*-macOS-arm64.dmg
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows (x64 NSIS)
+    needs: prepare
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-windows-x64
+
+      - name: Install frontend dependencies
+        run: pnpm --dir apps/desktop install --frozen-lockfile
+
+      - name: Verify frontend & bundled plugins
+        run: |
+          pnpm --dir apps/desktop check
+          pnpm --dir apps/desktop plugin:check
+          pnpm --dir apps/desktop test
+
+      - name: Build Windows NSIS installer via Tauri
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          pnpm --dir apps/desktop build
+          if ($LASTEXITCODE -ne 0) { throw "Frontend/plugin build failed" }
+          npx --yes @tauri-apps/cli@2 build --ci --config apps/desktop/src-tauri/tauri.conf.json --bundles nsis --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw "Tauri NSIS build failed" }
+
+      - name: Stage and verify Windows NSIS installer
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $nsisDir = "target/x86_64-pc-windows-msvc/release/bundle/nsis"
+          $installers = @(Get-ChildItem -Path $nsisDir -Filter "*-setup.exe" -File -ErrorAction Stop)
+          if ($installers.Count -lt 1) {
+            throw "No NSIS setup executable found in $nsisDir"
+          }
+          New-Item -ItemType Directory -Force -Path "release-dist" | Out-Null
+          $out = "release-dist/QuotaNest-Setup-$($env:APP_VERSION)-x64.exe"
+          Copy-Item $installers[0].FullName $out -Force
+          $bytes = [System.IO.File]::ReadAllBytes($out)
+          if ($bytes.Length -lt 1048576 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {
+            throw "Invalid PE executable: $out"
+          }
+          Write-Host "Verified Windows installer: $out ($($bytes.Length) bytes)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-installer
+          path: release-dist/QuotaNest-Setup-*-x64.exe
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [prepare, build-macos, build-windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: "*-installer"
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd artifacts
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}

@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-09-19T05:54:34.000000Z",
+  "accounts": [
+    {
+      "vendor": "claude",
+      "key": "3f9a1c7e5b2d48a6c0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7",
+      "plan": "max_5x",
+      "email": "alice@example.com",
+      "observedAt": "2026-09-19T05:54:30.000000Z",
+      "isCurrent": true
+    },
+    {
+      "vendor": "codex",
+      "key": "a1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f708192a3b4c5d6e7f809",
+      "plan": null,
+      "email": "bob@example.com",
+      "observedAt": "2026-09-19T05:53:10.000000Z",
+      "isCurrent": true
+    }
+  ],
+  "quotas": [
+    {
+      "id": "claude:five_hour",
+      "vendor": "claude",
+      "label": "5h",
+      "remainingPct": 42.5,
+      "observedAt": "2026-09-19T05:54:30.000000Z",
+      "resetAt": "2026-09-19T08:00:00.000000Z",
+      "windowDurationSeconds": 18000,
+      "accountKey": "3f9a1c7e5b2d48a6c0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7",
+      "modelFamily": null
+    },
+    {
+      "id": "claude:seven_day_fable",
+      "vendor": "claude",
+      "label": "周窗口 · fable",
+      "remainingPct": 100.0,
+      "observedAt": "2026-09-19T05:54:30.000000Z",
+      "resetAt": "2026-09-24T00:00:00.000000Z",
+      "windowDurationSeconds": 604800,
+      "accountKey": "3f9a1c7e5b2d48a6c0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7",
+      "modelFamily": "fable"
+    },
+    {
+      "id": "codex:primary",
+      "vendor": "codex",
+      "label": "主窗口",
+      "remainingPct": 0.0,
+      "observedAt": "2026-09-19T05:53:10.000000Z",
+      "resetAt": null,
+      "windowDurationSeconds": null,
+      "accountKey": null,
+      "modelFamily": null
+    }
+  ],
+  "sessions": [
+    {
+      "id": "9f3c1d20-0a11-4b22-8c33-d44e55f66a77",
+      "vendor": "claude",
+      "title": "迁移第一步：协议 crate",
+      "workspace": "repo",
+      "model": "claude-fable-5-1",
+      "startedAt": "2026-09-19T04:10:00.000000Z",
+      "lastActivityAt": "2026-09-19T05:54:12.000000Z",
+      "isLive": true
+    },
+    {
+      "id": "2b7e4410-9c33-4d55-a677-88b99c00d111",
+      "vendor": "codex",
+      "title": "无标题",
+      "workspace": null,
+      "model": null,
+      "startedAt": null,
+      "lastActivityAt": "2026-09-19T03:20:00.000000Z",
+      "isLive": false
+    }
+  ],
+  "turns": [
+    {
+      "sessionId": "9f3c1d20-0a11-4b22-8c33-d44e55f66a77",
+      "turnId": "turn-0007",
+      "vendor": "claude",
+      "state": "running",
+      "startedAt": "2026-09-19T05:52:00.000000Z",
+      "observedAt": "2026-09-19T05:54:12.000000Z",
+      "message": "要我把夹具移到仓库根吗？"
+    },
+    {
+      "sessionId": "2b7e4410-9c33-4d55-a677-88b99c00d111",
+      "turnId": "turn-0001",
+      "vendor": "codex",
+      "state": "completed",
+      "startedAt": null,
+      "observedAt": "2026-09-19T03:20:00.000000Z",
+      "message": null
+    }
+  ],
+  "usage": [
+    {
+      "start": "2026-09-19T05:45:00.000000Z",
+      "vendor": "claude",
+      "model": "claude-fable-5-1",
+      "input": 12345,
+      "output": 6789,
+      "cacheRead": 2345678,
+      "cacheWrite": 98765
+    },
+    {
+      "start": "2026-09-19T03:15:00.000000Z",
+      "vendor": "codex",
+      "model": "gpt-5.6-terra",
+      "input": 4321,
+      "output": 8765,
+      "cacheRead": 0,
+      "cacheWrite": 0
+    }
+  ],
+  "notices": {
+    "codex": "额度读取失败（未登录）"
+  }
+}

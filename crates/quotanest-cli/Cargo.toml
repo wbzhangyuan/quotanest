@@ -1,0 +1,24 @@
+[package]
+name = "quotanest-cli"
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Dart 侧的可执行文件叫 quotanest，两版真机对拍时命令名要一样。
+[[bin]]
+name = "quotanest"
+path = "src/main.rs"
+
+[dependencies]
+quotanest-core = { workspace = true }
+quotanest-protocol = { workspace = true }
+quotanest-collector = { workspace = true }
+async-trait = { workspace = true }
+chrono = { workspace = true }
+# 守护进程的运行时；Ctrl-C 订阅挪进了 collector::platform::host::interrupt（signal
+# 特性随它挪走），这里不再需要。
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }

@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "popover-size",
+  "description": "仅允许额度弹窗根据实际内容与屏幕可用高度调整尺寸。",
+  "windows": [
+    "popover"
+  ],
+  "permissions": [
+    "core:window:allow-set-size"
+  ]
+}

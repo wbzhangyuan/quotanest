@@ -1,0 +1,43 @@
+[package]
+name = "quotanest-desktop"
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# 二进制极薄，逻辑全在同包的 lib（`quotanest_desktop`）里：
+# 集成测试（tests/）要链进来的是 lib，不是这个壳。
+[[bin]]
+name = "quotanest-desktop"
+path = "src/main.rs"
+
+[dependencies]
+quotanest-collector = { workspace = true }
+quotanest-core = { workspace = true }
+quotanest-protocol = { workspace = true }
+tauri = { workspace = true, features = ["macos-private-api"] }
+tauri-plugin-positioner = { workspace = true }
+tauri-plugin-single-instance = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+chrono = { workspace = true }
+jiff = "0.2"
+axum = { workspace = true }
+async-trait = { workspace = true }
+ts-rs = { workspace = true }
+zyglance-plugin-sdk = { path = "../../../crates/zyglance-plugin-sdk" }
+zyglance-pomodoro = { path = "../../../plugins/pomodoro/backend" }
+# 工作区基线是 core 的 time / sync / macros / rt。桌面壳自己不起运行时
+# （tauri::async_runtime 已经是一个 multi-thread 的 tokio）；net 用于小组件回环接口。
+tokio = { workspace = true, features = ["net", "process", "io-util"] }
+tempfile.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_Threading"] }
+windows = { version = "0.61", features = ["Win32_System_Com", "Win32_UI_Accessibility"] }
+
+[build-dependencies]
+tauri-build = { workspace = true }
+# 复用 Tauri 已使用的图像库，仅在构建时生成菜单栏尺寸的图标。
+image = { version = "0.25", default-features = false, features = ["png"] }

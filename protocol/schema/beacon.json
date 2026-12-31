@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Beacon",
+  "description": "服务端在局域网上广播的 UDP 数据报内容，让客户端不用手输地址也能发现服务端。\n\n编码时带 `type` 与 `protocolVersion` 两个常量键，键序 type、protocolVersion、\nserverId、serverName、port。",
+  "type": "object",
+  "properties": {
+    "port": {
+      "description": "服务端监听的端口。",
+      "type": "integer",
+      "format": "uint16",
+      "maximum": 65535,
+      "minimum": 0
+    },
+    "protocolVersion": {
+      "description": "协议版本号，恒为 [`Protocol::VERSION`]；解析时不校验。",
+      "$ref": "#/$defs/VersionTag",
+      "default": 1
+    },
+    "serverId": {
+      "description": "服务端实例标识。",
+      "type": "string"
+    },
+    "serverName": {
+      "description": "服务端展示名。",
+      "type": "string"
+    },
+    "type": {
+      "description": "广播帧标记，恒为 [`Protocol::BEACON_TYPE`]。",
+      "$ref": "#/$defs/BeaconTag"
+    }
+  },
+  "required": [
+    "type",
+    "serverId",
+    "serverName",
+    "port"
+  ],
+  "$defs": {
+    "BeaconTag": {
+      "type": "string",
+      "const": "quotanest-beacon"
+    },
+    "VersionTag": {
+      "type": "integer",
+      "const": 1
+    }
+  }
+}

@@ -1,0 +1,6 @@
+node_modules/
+# 前端产物。目录本身由 src-tauri/build.rs 在构建期补出来（那里写了为什么）。
+dist/
+# tauri 构建期生成的权限 schema，以及万一有人单独在这里跑 cargo 时的产物目录。
+src-tauri/gen/
+src-tauri/target/

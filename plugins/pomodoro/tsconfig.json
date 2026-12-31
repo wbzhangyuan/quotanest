@@ -1,0 +1,25 @@
+{
+  "extends": "../../apps/desktop/tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "$protocol/*": [
+        "../../protocol/ts/*"
+      ],
+      "svelte": [
+        "../../apps/desktop/node_modules/svelte"
+      ],
+      "svelte/*": [
+        "../../apps/desktop/node_modules/svelte/*"
+      ],
+      "lunar-typescript": [
+        "../../apps/desktop/node_modules/lunar-typescript"
+      ]
+    }
+  },
+  "include": [
+    "ui/**/*.ts",
+    "ui/**/*.svelte",
+    "../../packages/plugin-sdk/src/**/*.ts",
+    "../../apps/desktop/src/vite-env.d.ts"
+  ]
+}

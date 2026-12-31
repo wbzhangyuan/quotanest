@@ -1,0 +1,14 @@
+.codegraph/
+/target
+**/node_modules/
+.pnpm-store/
+
+# 项目设计图只保留本地
+design/
+
+# 系统与本机工具产物，不入库
+.DS_Store
+.claude/
+.graphify/
+.idea/
+.vscode/

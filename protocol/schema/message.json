@@ -1,0 +1,559 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Message",
+  "description": "所有在线协议消息。`type` 是内部标签，**键序是标签在前、负载在后**——\n线上形态的夹具按字节比对，换成邻接标签或调整顺序都会让它们变红。",
+  "oneOf": [
+    {
+      "description": "客户端发起连接后的第一帧，携带用于鉴权的 token。",
+      "type": "object",
+      "properties": {
+        "token": {
+          "description": "鉴权 token。",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "auth"
+        }
+      },
+      "required": [
+        "type",
+        "token"
+      ]
+    },
+    {
+      "description": "客户端发的心跳请求。",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "ping"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "服务端对 [`Message::Ping`] 的回应。",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "pong"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "鉴权成功后服务端下发的握手信息。",
+      "type": "object",
+      "properties": {
+        "protocolVersion": {
+          "description": "服务端使用的协议版本，通常是 [`Protocol::VERSION`]。",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "serverId": {
+          "description": "服务端实例标识。",
+          "type": "string"
+        },
+        "serverName": {
+          "description": "服务端展示名。",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "hello"
+        }
+      },
+      "required": [
+        "type",
+        "serverName",
+        "serverId",
+        "protocolVersion"
+      ]
+    },
+    {
+      "description": "服务端下发的一份完整报告。",
+      "type": "object",
+      "properties": {
+        "report": {
+          "description": "报告内容。",
+          "$ref": "#/$defs/UsageReport"
+        },
+        "type": {
+          "type": "string",
+          "const": "report"
+        }
+      },
+      "required": [
+        "type",
+        "report"
+      ]
+    },
+    {
+      "description": "服务端下发的一条事件通知。",
+      "type": "object",
+      "properties": {
+        "event": {
+          "description": "事件内容。",
+          "$ref": "#/$defs/HudEvent"
+        },
+        "type": {
+          "type": "string",
+          "const": "event"
+        }
+      },
+      "required": [
+        "type",
+        "event"
+      ]
+    },
+    {
+      "description": "服务端下发的错误说明。",
+      "type": "object",
+      "properties": {
+        "message": {
+          "description": "错误说明文本。",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "error"
+        }
+      },
+      "required": [
+        "type",
+        "message"
+      ]
+    }
+  ],
+  "$defs": {
+    "AccountInfo": {
+      "description": "一个已登录的 vendor 账号。\n\n隐私边界：[`AccountInfo::key`] 是服务端用密钥做 HMAC 后的十六进制字符串，\n不包含账号原始 id；[`AccountInfo::email`] 是隐私规则的有意例外。",
+      "type": "object",
+      "properties": {
+        "email": {
+          "description": "登录邮箱：adapter 从本机账号档案读到什么就是什么，不做 HMAC、不改大小写；\n读不到时为 `None`。\n\n这是「隐私靠模型不靠过滤」的有意例外，与 `sessions[].title`、\n`turns[].message` 同列，上送到服务端之前要先裁定怎么处理。",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "isCurrent": {
+          "description": "是否为当前登录使用中的账号。",
+          "type": "boolean"
+        },
+        "key": {
+          "description": "HMAC 后的账号标识（十六进制），不是邮箱也不是账号原始 id。",
+          "type": "string"
+        },
+        "observedAt": {
+          "description": "观测到该账号时的 UTC 时间。",
+          "type": "string"
+        },
+        "plan": {
+          "description": "套餐名，未知时为 `None`。",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "vendor": {
+          "description": "账号所属的 Agent 厂商，例如 \"claude\"、\"codex\"。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "vendor",
+        "key",
+        "observedAt",
+        "isCurrent"
+      ]
+    },
+    "HudEvent": {
+      "description": "服务端判定值得通知用户的一件事。客户端只负责展示，从不重新推导。",
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "事件发生时间（UTC）。",
+          "type": "string"
+        },
+        "body": {
+          "description": "正文，未知时为 `None`。",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "kind": {
+          "description": "事件种类。",
+          "$ref": "#/$defs/HudEventKind"
+        },
+        "sessionId": {
+          "description": "关联的会话标识，未知时为 `None`。",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "title": {
+          "description": "标题，供客户端直接展示。",
+          "type": "string"
+        },
+        "vendor": {
+          "description": "该事件所属的 Agent 厂商。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "vendor",
+        "at",
+        "title"
+      ]
+    },
+    "HudEventKind": {
+      "description": "事件种类。序列化成 camelCase 的变体名。",
+      "oneOf": [
+        {
+          "description": "一个回合完成了。",
+          "type": "string",
+          "const": "turnCompleted"
+        },
+        {
+          "description": "某个额度窗口偏低。",
+          "type": "string",
+          "const": "quotaLow"
+        },
+        {
+          "description": "某个额度窗口已耗尽。",
+          "type": "string",
+          "const": "quotaExhausted"
+        }
+      ]
+    },
+    "QuotaWindow": {
+      "description": "某个 vendor 账号的一个额度窗口，例如 Claude 的 5 小时会话窗口。",
+      "type": "object",
+      "properties": {
+        "accountKey": {
+          "description": "对应 [`AccountInfo::key`] 的账号标识；`None` 表示该窗口未归属到具体账号。",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "id": {
+          "description": "窗口标识，vendor 内唯一。",
+          "type": "string"
+        },
+        "label": {
+          "description": "窗口的展示名，例如 \"5h\"、\"周窗口\"。",
+          "type": "string"
+        },
+        "modelFamily": {
+          "description": "窗口作用域的模型家族；`None` 表示覆盖全部模型。",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "observedAt": {
+          "description": "观测到该窗口时的 UTC 时间。",
+          "type": "string"
+        },
+        "remainingPct": {
+          "description": "剩余百分比，已夹在 0 到 100 之间。",
+          "type": "number",
+          "format": "double"
+        },
+        "resetAt": {
+          "description": "窗口的重置时间；过期不代表已重置，读数原样保留直到下次成功读取。",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "vendor": {
+          "description": "该窗口所属的 Agent 厂商。",
+          "type": "string"
+        },
+        "windowDurationSeconds": {
+          "description": "窗口长度，未知时为 `None`；JSON 里是整数秒，键名 `windowDurationSeconds`。",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "vendor",
+        "label",
+        "remainingPct",
+        "observedAt"
+      ]
+    },
+    "Session": {
+      "description": "Agent 本地记录里的一次对话。",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "会话标识，vendor 内唯一。",
+          "type": "string"
+        },
+        "isLive": {
+          "description": "会话是否仍然存活；缺键时当 `false`。",
+          "type": "boolean",
+          "default": false
+        },
+        "lastActivityAt": {
+          "description": "最近一次活动的 UTC 时间。",
+          "type": "string"
+        },
+        "model": {
+          "description": "会话使用的模型，未知时为 `None`。",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "startedAt": {
+          "description": "会话开始时间，未知时为 `None`。",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "title": {
+          "description": "会话标题，最多 256 字符（UTF-8）。",
+          "type": "string"
+        },
+        "vendor": {
+          "description": "该会话所属的 Agent 厂商。",
+          "type": "string"
+        },
+        "workspace": {
+          "description": "工作区目录名，不含完整路径。",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "vendor",
+        "title",
+        "lastActivityAt"
+      ]
+    },
+    "TokenBucket": {
+      "description": "一个模型在一个 15 分钟周期内的 token 总量。",
+      "type": "object",
+      "properties": {
+        "cacheRead": {
+          "description": "缓存读取消耗的 token 数；缺键时当 0。",
+          "type": "integer",
+          "format": "uint64",
+          "default": 0,
+          "minimum": 0
+        },
+        "cacheWrite": {
+          "description": "缓存写入消耗的 token 数；缺键时当 0。",
+          "type": "integer",
+          "format": "uint64",
+          "default": 0,
+          "minimum": 0
+        },
+        "input": {
+          "description": "输入 token 数；缺键时当 0。",
+          "type": "integer",
+          "format": "uint64",
+          "default": 0,
+          "minimum": 0
+        },
+        "model": {
+          "description": "该 token 用量所属的模型。",
+          "type": "string"
+        },
+        "output": {
+          "description": "输出 token 数；缺键时当 0。",
+          "type": "integer",
+          "format": "uint64",
+          "default": 0,
+          "minimum": 0
+        },
+        "start": {
+          "description": "周期起始时间（UTC，已对齐到 15 分钟边界）。",
+          "type": "string"
+        },
+        "vendor": {
+          "description": "该 token 用量所属的 Agent 厂商。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "vendor",
+        "model"
+      ]
+    },
+    "Turn": {
+      "description": "一个会话最新的回合：按 Agent 自身的生命周期记录判断它现在在做什么。",
+      "type": "object",
+      "properties": {
+        "message": {
+          "description": "Agent 最后一条可见回复，最多 2 KB。从不包含推理过程、工具参数或工具结果。",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "observedAt": {
+          "description": "最近一次观测到该回合时的 UTC 时间。",
+          "type": "string"
+        },
+        "sessionId": {
+          "description": "所属会话的标识。",
+          "type": "string"
+        },
+        "startedAt": {
+          "description": "回合开始时间，未知时为 `None`。",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "state": {
+          "description": "回合当前状态。",
+          "$ref": "#/$defs/TurnState"
+        },
+        "turnId": {
+          "description": "回合标识，会话内唯一。",
+          "type": "string"
+        },
+        "vendor": {
+          "description": "该回合所属的 Agent 厂商。",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sessionId",
+        "turnId",
+        "vendor",
+        "state",
+        "observedAt"
+      ]
+    },
+    "TurnState": {
+      "description": "回合状态。序列化成 camelCase 的变体名。",
+      "oneOf": [
+        {
+          "description": "正在运行。",
+          "type": "string",
+          "const": "running"
+        },
+        {
+          "description": "已正常完成。",
+          "type": "string",
+          "const": "completed"
+        },
+        {
+          "description": "已结束但不算完成（例如被中断）。",
+          "type": "string",
+          "const": "ended"
+        }
+      ]
+    },
+    "UsageReport": {
+      "description": "服务端一次采集得到的全部内容，是出口拿到的最终报告。",
+      "type": "object",
+      "properties": {
+        "accounts": {
+          "description": "观测到的账号列表，去重后的登录账号集合；缺键时当空列表。",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AccountInfo"
+          }
+        },
+        "generatedAt": {
+          "description": "本次采集的 UTC 时间；客户端要原样展示它——电脑休眠时数据会停在这个时间。",
+          "type": "string"
+        },
+        "notices": {
+          "description": "某个来源缺失或降级时给 UI 的说明，按 vendor 建索引；缺键时当空表。",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
+        },
+        "quotas": {
+          "description": "额度窗口；缺键时当空列表。",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/QuotaWindow"
+          }
+        },
+        "schemaVersion": {
+          "description": "协议版本号：序列化恒为 [`UsageReport::SCHEMA_VERSION`]，\n反序列化时读到什么都不影响解析——这个键从不参与判断，旧报文因此仍然解析得动。",
+          "$ref": "#/$defs/VersionTag",
+          "default": 1
+        },
+        "sessions": {
+          "description": "会话；缺键时当空列表。",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Session"
+          }
+        },
+        "turns": {
+          "description": "回合；缺键时当空列表。",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Turn"
+          }
+        },
+        "usage": {
+          "description": "token 用量；缺键时当空列表。",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TokenBucket"
+          }
+        }
+      },
+      "required": [
+        "generatedAt"
+      ]
+    },
+    "VersionTag": {
+      "type": "integer",
+      "const": 1
+    }
+  }
+}

@@ -1,0 +1,6 @@
+# 黄金夹具的全部价值在于两版协议实现的输出字节相等。Windows 上 core.autocrlf=true 会在检出时
+# 把 LF 换成 CRLF，两侧的字节比对同时失效，且失效方式很隐蔽（内容看着一模一样）。固定成 LF。
+protocol/fixtures/** text eol=lf
+# Schema 与 TypeScript 导出物也和生成器的 LF 字节逐一比较。
+protocol/schema/** text eol=lf
+protocol/ts/** text eol=lf

@@ -1,0 +1,30 @@
+{
+  "name": "quotanest-desktop",
+  "version": "0.11.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "node ../../tools/run-python.mjs ../../tools/build-bundled-plugins.py && vite build",
+    "preview": "vite preview",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run",
+    "plugin:check": "node ../../tools/run-python.mjs ../../tools/check-plugin-ui.py"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.11.1",
+    "lunar-typescript": "1.8.6"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.0",
+    "@tsconfig/svelte": "5.0.8",
+    "@types/node": "26.6.2",
+    "jsdom": "27.4.0",
+    "svelte": "5.57.1",
+    "svelte-check": "4.7.6",
+    "tslib": "2.8.1",
+    "typescript": "5.9.3",
+    "vite": "8.3.0",
+    "vitest": "4.1.3"
+  }
+}

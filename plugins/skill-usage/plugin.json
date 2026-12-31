@@ -1,0 +1,34 @@
+{
+  "id": "skill-usage",
+  "name": "Skill 使用率",
+  "version": "0.1.0",
+  "apiVersion": "^1.6.0",
+  "dataVersion": 1,
+  "platforms": [],
+  "ui": "ui/index.js",
+  "css": "ui/style.css",
+  "backend": "bin/quotanest-skill-usage",
+  "permissions": [
+    "storage",
+    "background"
+  ],
+  "dependencies": {},
+  "contributions": [
+    {
+      "id": "dashboard",
+      "slot": "dashboard",
+      "title": "Skill 使用率",
+      "icon": "layers",
+      "order": 60
+    },
+    {
+      "id": "preferences",
+      "slot": "settings",
+      "title": "Skill 使用率",
+      "icon": "layers",
+      "description": "查看本机 Skill 扫描目录、缓存状态并触发全量重扫。",
+      "order": 65
+    }
+  ],
+  "files": {}
+}

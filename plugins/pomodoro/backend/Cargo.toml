@@ -1,0 +1,17 @@
+[package]
+name = "zyglance-pomodoro"
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+zyglance-plugin-sdk = { path = "../../../crates/zyglance-plugin-sdk" }
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+ts-rs.workspace = true
+
+[[bin]]
+name = "zyglance-pomodoro"
+path = "src/main.rs"

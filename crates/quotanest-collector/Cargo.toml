@@ -1,0 +1,48 @@
+[package]
+name = "quotanest-collector"
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+quotanest-core = { workspace = true }
+quotanest-protocol = { workspace = true }
+async-trait = { workspace = true }
+chrono = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+# 工作区基线是 core 的 time / sync / macros / rt；这一层才是干 IO 的，
+# 额外要 net（TCP 监听与 UDP 广播）、fs / process / io-util（平台层）、
+# rt-multi-thread（守护进程的运行时）、signal（platform::host::interrupt 的 Ctrl-C 订阅，
+# 从 cli 挪过来——cfg 判断只准出现在这一层）。
+tokio = { workspace = true, features = [
+  "net",
+  "rt-multi-thread",
+  "fs",
+  "process",
+  "io-util",
+  "signal",
+] }
+axum = { workspace = true }
+futures-util = { workspace = true }
+if-addrs = { workspace = true }
+notify = { workspace = true }
+# 配置文件里的三个随机串，对应 Dart 的 `Random.secure()`。
+getrandom = { workspace = true }
+# 存档：`<appData>/store.sqlite`（docs/09）。只有这一层碰得到磁盘，core 不许引它。
+rusqlite = { workspace = true }
+
+# 平台层结束子进程的第一段是 SIGTERM，tokio 的 start_kill 只发得了 SIGKILL。
+# Windows 上没有礼貌请求这回事（见 TerminationPolicy），所以这条依赖只在 unix 上要。
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_System_Performance", "Win32_System_ProcessStatus", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util", "io-util"] }
+tokio-tungstenite = { workspace = true }
+tempfile = { workspace = true }

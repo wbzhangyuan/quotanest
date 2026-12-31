@@ -1,0 +1,29 @@
+{
+  "id": "notch",
+  "name": "隐藏刘海",
+  "version": "0.1.2",
+  "apiVersion": "^1.1.0",
+  "dataVersion": 1,
+  "platforms": [],
+  "ui": "ui/index.js",
+  "css": "ui/style.css",
+  "backend": null,
+  "permissions": [
+    "preferences.read",
+    "notch.read",
+    "notch.control"
+  ],
+  "dependencies": {},
+  "contributions": [
+    {
+      "id": "preferences",
+      "slot": "settings",
+      "page": "notch",
+      "title": "隐藏刘海",
+      "icon": "computer",
+      "description": "让菜单栏回到完整宽度，设置自动隐藏和双击隐藏刘海。",
+      "order": 70
+    }
+  ],
+  "files": {}
+}

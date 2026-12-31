@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "三个窗口共用的最小权限：只要核心插件的默认集，前端真正用到的是订阅 report / event / status 三个事件。窗口的显示与隐藏一概由 Rust 侧的命令做，core:window:default 里本来也没有 show / hide。自定义命令不走权限表。",
+  "windows": ["popover", "main", "settings"],
+  "permissions": ["core:default"]
+}

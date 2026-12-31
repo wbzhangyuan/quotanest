@@ -1,0 +1,229 @@
+/* 设置窗口与已安装插件的设置贡献点共用这些语义颜色。 */
+.settings-shell {
+  --surface: #fff;
+  --settings-rail: #f7f9fc;
+  --bg: #f4f7fb;
+  --action-bg: var(--bg);
+  --line: #e6ebf2;
+  --rim: #d3dce8;
+  --fg: #151c28;
+  --fg-muted: #4b5568;
+  --fg-dim: #748094;
+  --accent: #0a59f7;
+  --accent-button: var(--accent);
+  --accent-on-button: #fff;
+  --settings-brand-soft: #eef4ff;
+  --settings-ok-bg: #e7f6ee;
+  --settings-ok-fg: #107a4f;
+  --danger: #ce443e;
+  --track: #d6dfec;
+  --hover: rgb(15 30 60 / 4%);
+  --active: var(--settings-brand-soft);
+  --dot-ring: var(--settings-brand-soft);
+  --segment-bg: var(--bg);
+  --segment-line: var(--rim);
+  --segment-selected: var(--settings-brand-soft);
+  --segment-fg: var(--accent);
+  --segment-muted: var(--fg-muted);
+  --choice-radius: 6px;
+  color: var(--fg);
+  color-scheme: light;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+@media (prefers-color-scheme: dark) {
+  .settings-shell {
+    --surface: #161b22;
+    --settings-rail: #11151b;
+    --bg: #1d2430;
+    --line: #273040;
+    --rim: #344156;
+    --fg: #eef2f8;
+    --fg-muted: #b8c2d4;
+    --fg-dim: #8390a6;
+    --accent: #75aaff;
+    --accent-on-button: #0b1424;
+    --settings-brand-soft: rgb(117 170 255 / 14%);
+    --settings-ok-bg: rgb(52 211 153 / 14%);
+    --settings-ok-fg: #6ee7b7;
+    --danger: #ff8176;
+    --track: #344054;
+    --hover: rgb(255 255 255 / 5%);
+    color-scheme: dark;
+  }
+}
+
+.settings-shell :is(button, a, input, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.settings-shell button:disabled { cursor: default; }
+.settings-shell .setting-located {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.settings-page-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin: 0 0 13px;
+  padding: 0 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.settings-page-heading h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -.25px;
+  overflow-wrap: anywhere;
+}
+.settings-page-heading p { margin: 4px 0 0; color: var(--fg-muted); font-size: 12px; }
+.settings-section {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 18px;
+  padding: 14px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.settings-section:last-child { border-bottom: 0; }
+.settings-meta :is(h2, h3) { margin: 0; font-size: 13px; font-weight: 650; }
+.settings-meta p, .settings-note, .settings-row p { margin: 5px 0 0; color: var(--fg-muted); font-size: 12px; line-height: 1.55; }
+.settings-controls { min-width: 0; }
+.settings-table { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 41px; padding: 9px 13px; }
+.settings-row + .settings-row { border-top: 1px solid var(--line); }
+.settings-row > div { min-width: 0; }
+
+.settings-button {
+  min-height: 29px;
+  padding: 5px 10px;
+  border: 1px solid var(--rim);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 12px;
+}
+.settings-button:hover:not(:disabled) { background: var(--bg); color: var(--fg); }
+.settings-button.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-on-button); font-weight: 600; }
+.settings-button.primary:hover:not(:disabled) { background: var(--accent); color: var(--accent-on-button); filter: brightness(.92); }
+.settings-button:disabled { opacity: .55; }
+.settings-badge { padding: 2px 7px; border-radius: 999px; background: var(--bg); color: var(--fg-muted); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.settings-badge.normal { background: var(--settings-ok-bg); color: var(--settings-ok-fg); }
+
+/* 覆盖设置贡献点里现有的开关，不影响插件在弹窗或主界面的描画。 */
+.settings-shell main button.switch[role="switch"] {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 20px;
+  padding: 2px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--track);
+  transition: background-color 140ms ease;
+}
+.settings-shell main button.switch[role="switch"] > span {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 140ms ease;
+}
+.settings-shell main button.switch[aria-checked="true"] { background: var(--accent); }
+.settings-shell main button.switch[aria-checked="true"] > span { transform: translateX(14px); }
+.settings-shell main button.switch:disabled { opacity: .5; }
+@media (prefers-reduced-motion: reduce) {
+  .settings-shell main button.switch[role="switch"],
+  .settings-shell main button.switch[role="switch"] > span { transition: none; }
+}
+
+/* 已安装的内置插件沿用其控件、标签和行为。宿主只在设置页统一表格密度。 */
+.settings-shell .plugin-section .display-table { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.settings-shell .plugin-section .display-table .table-row {
+  grid-template-columns: minmax(0, 1fr) minmax(90px, 170px) 34px;
+  min-height: 42px;
+  gap: 10px;
+  padding: 6px 12px;
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+}
+.settings-shell .plugin-section .display-table .table-row:last-child { border-bottom: 0; }
+.settings-shell .plugin-section .display-table.popover-table:not(.system-table) .table-row { grid-template-columns: minmax(0, 1fr) auto; }
+.settings-shell .plugin-section .display-table .table-head { min-height: 32px; border-radius: 8px 8px 0 0; background: var(--bg); color: var(--fg-muted); font-size: 12px; }
+.settings-shell .plugin-section .display-table .table-head span:last-child { padding: 0; text-align: right; }
+.settings-shell .plugin-section .display-table .item-label { padding: 0; color: var(--fg); font-size: 13px; font-weight: 550; }
+.settings-shell .plugin-section .display-table .item-label small { color: var(--fg-muted); font-size: 12px; font-weight: 400; }
+.settings-shell .plugin-section .introduction { display: none; }
+.settings-shell .plugin-section .sources-head .introduction { display: block; font-size: 13px; }
+.settings-shell .plugin-section :is(.note, .display-rules, .option p, .switch-row p) { margin-block: 8px 0; color: var(--fg-muted); font-size: 12px; }
+.settings-shell .plugin-section .claude-mode button { padding: 5px 7px; font-size: 12px; }
+
+.settings-shell .plugin-section [aria-label="日历显示设置"] { border: 1px solid var(--line); border-radius: 8px; }
+.settings-shell .plugin-section [aria-label="日历显示设置"] > :is(.row, .switch-row, fieldset) {
+  margin: 0;
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  min-width: 0;
+}
+.settings-shell .plugin-section [aria-label="日历显示设置"] .note { margin: 0; padding: 9px 12px; border: 0; }
+.settings-shell .plugin-section [aria-label="日历显示设置"] legend {
+  /* 保留 fieldset 的原生名称，将标题放入与其他设置行相同的内容区。 */
+  float: left;
+  width: 100%;
+  padding: 0;
+}
+.settings-shell .plugin-section .screen-preview { border-radius: 8px; padding: 13px; margin-bottom: 12px; }
+.settings-shell .plugin-section .screen-preview :is(.screen, .base) { max-width: 100%; }
+.settings-shell .plugin-section .screen-preview .notch { left: calc(50% - 17px); }
+.settings-shell .plugin-section .master { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.settings-shell .plugin-section .master h4 { font-size: 13px; }
+.settings-shell .plugin-section .options { border-radius: 8px; }
+
+/* 内置插件的保存状态由设置顶栏呈现，也兼容已经安装的插件包。 */
+.settings-shell .plugin-section .plugin-slot > div > .feedback[role="status"],
+.settings-shell .plugin-section .rules-page > .notice[role="status"] { display: none; }
+
+.settings-shell .plugin-section .rules-page { container-name: settings-rules; padding-top: 0; gap: 10px; }
+.settings-shell .plugin-section .rules-page :is(.toolbar, .rule-card, .empty) { border-radius: 8px; box-shadow: none; }
+.settings-shell .plugin-section .rules-page :is(.toolbar, .rule-card) { padding: 11px; }
+.settings-shell .plugin-section .rules-page .rule-list { gap: 10px; }
+.settings-shell .plugin-section .rules-page .rule-header { padding-bottom: 9px; gap: 9px; }
+.settings-shell .plugin-section .rules-page .source-icon { flex-basis: 32px; height: 32px; font-size: 17px; border-radius: 6px; }
+.settings-shell .plugin-section .rules-page .source-copy h4 { font-size: 14px; }
+.settings-shell .plugin-section .rules-page .state-badge.enabled { color: var(--settings-ok-fg); background: var(--settings-ok-bg); }
+.settings-shell .plugin-section .rules-page .rule-controls { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding-top: 10px; }
+.settings-shell .plugin-section .rules-page .rule-control { grid-column: auto; padding: 0; border: 0; }
+.settings-shell .plugin-section .rules-page .threshold { gap: 4px; }
+.settings-shell .plugin-section .rules-page .threshold input { padding-inline: 6px; border-color: var(--rim); }
+
+@container settings-rules (max-width: 580px) {
+  .settings-shell .plugin-section .rules-page .rule-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
+}
+@container settings-pane (max-width: 670px) {
+  .settings-section { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+}
+@media (max-width: 849px) {
+  .settings-section { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+}
+
+/* 菜单栏的插件配置区共用桌面设置表格，宽度由各列自身决定。 */
+.settings-shell .menu-groups .plugin-section .display-table .table-row {
+  grid-template-columns: minmax(0, 1fr) 145px 34px;
+  min-height: 48px;
+  padding-inline: 15px;
+}
+.settings-shell .menu-groups .plugin-section .display-table .table-head { display: none; }
+.settings-shell .menu-groups .plugin-section .display-table .item-label { font-size: 14px; }
+.settings-shell .menu-groups .plugin-section .display-table .item-label small { display: none; }
+.settings-shell .menu-groups .plugin-section .display-table .periods button { white-space: nowrap; padding: 5px; font-size: 12px; }
+.settings-shell .menu-groups .plugin-section .display-table .fixed-period { font-size: 12px; color: var(--fg-muted); }

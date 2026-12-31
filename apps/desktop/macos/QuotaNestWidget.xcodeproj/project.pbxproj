@@ -1,0 +1,177 @@
+// !$*UTF8*$!
+{
+	"archiveVersion" = "1";
+	"classes" = {
+	};
+	"objectVersion" = "56";
+	"objects" = {
+		"000000000000000000000001" = {
+			"isa" = "PBXProject";
+			"buildConfigurationList" = "00000000000000000000000A";
+			"compatibilityVersion" = "Xcode 14.0";
+			"developmentRegion" = "en";
+			"knownRegions" = ("en", "Base");
+			"mainGroup" = "000000000000000000000002";
+			"productRefGroup" = "000000000000000000000003";
+			"projectDirPath" = "";
+			"projectRoot" = "";
+			"targets" = ("000000000000000000000004");
+		};
+		"000000000000000000000002" = {
+			"isa" = "PBXGroup";
+			"children" = ("000000000000000000000014", "000000000000000000000015", "000000000000000000000016", "000000000000000000000017", "000000000000000000000003");
+			"sourceTree" = "<group>";
+		};
+		"000000000000000000000003" = {
+			"isa" = "PBXGroup";
+			"children" = ("000000000000000000000018");
+			"name" = "Products";
+			"sourceTree" = "<group>";
+		};
+		"000000000000000000000004" = {
+			"isa" = "PBXNativeTarget";
+			"buildConfigurationList" = "00000000000000000000000B";
+			"buildPhases" = ("000000000000000000000005", "000000000000000000000006");
+			"buildRules" = ();
+			"dependencies" = ();
+			"name" = "QuotaNestWidget";
+			"productName" = "QuotaNestWidget";
+			"productReference" = "000000000000000000000018";
+			"productType" = "com.apple.product-type.app-extension";
+		};
+		"000000000000000000000005" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ("00000000000000000000001E", "00000000000000000000001F");
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"000000000000000000000006" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ("000000000000000000000020", "000000000000000000000021");
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"000000000000000000000014" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "WidgetModel.swift";
+			"sourceTree" = "<group>";
+		};
+		"000000000000000000000015" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "CodexWidget.swift";
+			"sourceTree" = "<group>";
+		};
+		"000000000000000000000016" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "wrapper.framework";
+			"name" = "SwiftUI.framework";
+			"path" = "System/Library/Frameworks/SwiftUI.framework";
+			"sourceTree" = "SDKROOT";
+		};
+		"000000000000000000000017" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "wrapper.framework";
+			"name" = "WidgetKit.framework";
+			"path" = "System/Library/Frameworks/WidgetKit.framework";
+			"sourceTree" = "SDKROOT";
+		};
+		"000000000000000000000018" = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.app-extension";
+			"includeInIndex" = "0";
+			"path" = "QuotaNestWidget.appex";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"00000000000000000000001E" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "000000000000000000000014";
+		};
+		"00000000000000000000001F" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "000000000000000000000015";
+		};
+		"000000000000000000000020" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "000000000000000000000016";
+		};
+		"000000000000000000000021" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "000000000000000000000017";
+		};
+		"00000000000000000000000A" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = ("00000000000000000000000C", "00000000000000000000000D");
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"00000000000000000000000B" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = ("00000000000000000000000E", "00000000000000000000000F");
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"00000000000000000000000C" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"SDKROOT" = "macosx";
+				"MACOSX_DEPLOYMENT_TARGET" = "14.0";
+				"SWIFT_VERSION" = "5.0";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-Onone";
+				"CLANG_ENABLE_MODULES" = "YES";
+			};
+		};
+		"00000000000000000000000D" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"SDKROOT" = "macosx";
+				"MACOSX_DEPLOYMENT_TARGET" = "14.0";
+				"SWIFT_VERSION" = "5.0";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-O";
+				"CLANG_ENABLE_MODULES" = "YES";
+			};
+		};
+		"00000000000000000000000E" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"APPLICATION_EXTENSION_API_ONLY" = "YES";
+				"CODE_SIGNING_ALLOWED" = "NO";
+				"CODE_SIGN_ENTITLEMENTS" = "Widget.entitlements";
+				"ENABLE_APP_SANDBOX" = "YES";
+				"ENABLE_DEBUG_DYLIB" = "NO";
+				"INFOPLIST_FILE" = "Widget-Info.plist";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks");
+				"PRODUCT_BUNDLE_IDENTIFIER" = "dev.quotanest.desktop.widget";
+				"PRODUCT_NAME" = "QuotaNestWidget";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "$(inherited) QUOTANEST_WIDGET_EXTENSION";
+				"MARKETING_VERSION" = "0.1.0";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"SKIP_INSTALL" = "YES";
+			};
+		};
+		"00000000000000000000000F" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"APPLICATION_EXTENSION_API_ONLY" = "YES";
+				"CODE_SIGNING_ALLOWED" = "NO";
+				"CODE_SIGN_ENTITLEMENTS" = "Widget.entitlements";
+				"ENABLE_APP_SANDBOX" = "YES";
+				"ENABLE_DEBUG_DYLIB" = "NO";
+				"INFOPLIST_FILE" = "Widget-Info.plist";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks");
+				"PRODUCT_BUNDLE_IDENTIFIER" = "dev.quotanest.desktop.widget";
+				"PRODUCT_NAME" = "QuotaNestWidget";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "$(inherited) QUOTANEST_WIDGET_EXTENSION";
+				"MARKETING_VERSION" = "0.1.0";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"SKIP_INSTALL" = "YES";
+			};
+		};
+	};
+	"rootObject" = "000000000000000000000001";
+}

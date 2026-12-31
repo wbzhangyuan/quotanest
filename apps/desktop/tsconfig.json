@@ -1,0 +1,34 @@
+{
+  "extends": "@tsconfig/svelte/tsconfig.json",
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "allowJs": true,
+    "checkJs": true,
+    "isolatedModules": true,
+    "strict": true,
+    "noEmit": true,
+    "paths": {
+      "$protocol/*": [
+        "../../protocol/ts/*"
+      ],
+      "svelte": [
+        "../../apps/desktop/node_modules/svelte"
+      ],
+      "svelte/*": [
+        "../../apps/desktop/node_modules/svelte/*"
+      ],
+      "lunar-typescript": [
+        "../../apps/desktop/node_modules/lunar-typescript"
+      ]
+    }
+  },
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.svelte",
+    "vite.config.ts",
+    "svelte.config.js"
+  ]
+}

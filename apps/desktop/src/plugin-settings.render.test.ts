@@ -26,26 +26,34 @@ describe("设置插件概览和详情", () => {
     expect(html).not.toContain('role="tablist"');
   });
 
-  it("管理详情只提供入口，展示项和预警从对应页面访问", () => {
+  it("管理详情只提供入口，展示项从对应页面访问且不暴露预警通知入口", () => {
     const html = render(PluginSettings, { props: { ...props, selected: usage } }).body;
     expect(html).toContain('data-plugin-settings="usage"');
     expect(html).toContain("全部插件");
     expect(html).not.toContain('role="tablist"');
     const entries = settingsSearchEntries(plugins);
-    for (const [id, page] of [["menu-codex", "menu"], ["popover-claude", "popover"], ["dashboard-codex", "dashboard"], ["rule-1", "notifications"], ["rule-4", "feature:usage"], ["agent-sources", "feature:usage"]]) {
+    for (const [id, page] of [["menu-codex", "menu"], ["popover-claude", "popover"], ["dashboard-codex", "dashboard"], ["rule-4", "feature:usage"], ["agent-sources", "feature:usage"]]) {
       expect(entries.find(item => item.id === id)).toMatchObject({ page, pluginId: "usage" });
     }
-    const notifEntry = entries.find(item => item.id === "notifications-enabled");
-    expect(notifEntry).toMatchObject({ page: "notifications" });
-    expect(notifEntry?.pluginId).toBeUndefined();
+    expect(entries.find(item => item.id === "notifications-enabled")).toBeUndefined();
+    expect(entries.find(item => item.id === "rule-1")).toBeUndefined();
     expect(html).not.toContain('class="plugin-cards');
   });
 
-  it("停用全部插件后宿主预警与通知仍保留在基础设置中", () => {
+  it("基础设置不再包含预警与通知页，旧插件通知贡献点也会被过滤", () => {
     const disabledUsage = { ...usage, enabled: false };
+    const legacyAlertUsage = {
+      ...usage,
+      manifest: {
+        ...usage.manifest,
+        contributions: [...usage.manifest.contributions, { id: "alerts", slot: "settings", page: "notifications", title: "AI 额度预警规则" }],
+      },
+    } as PluginInfo;
     const nav = settingsNavigation([disabledUsage, system]);
-    expect(nav.pages.find(p => p.id === "notifications")).toMatchObject({ group: "基础设置", label: "预警与通知" });
-    expect(nav.panels.filter(p => p.page === "notifications")).toEqual([]);
+    expect(nav.pages.find(p => p.id === "notifications")).toBeUndefined();
+    const legacyNav = settingsNavigation([legacyAlertUsage]);
+    expect(legacyNav.pages.find(p => p.id === "notifications")).toBeUndefined();
+    expect(legacyNav.panels.filter(p => p.contribution.id === "alerts" || p.page === "notifications")).toEqual([]);
   });
 
   it("停用后的插件仍可通过名称找到，设置项过滤掉", () => {

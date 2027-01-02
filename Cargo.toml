@@ -4,7 +4,7 @@ members = ["crates/*", "apps/desktop/src-tauri", "plugins/pomodoro/backend", "pl
 
 [workspace.package]
 edition = "2024"
-version = "0.11.0"
+version = "0.12.2"
 rust-version = "1.98"
 # 仓库许可待定（见 README「许可」），暂不声明 license，也不允许误发到 crates.io。
 publish = false

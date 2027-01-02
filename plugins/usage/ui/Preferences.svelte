@@ -18,7 +18,6 @@
   import type { MenuBarQuotaPeriod } from "$protocol/MenuBarQuotaPeriod";
   import type { MenuBarQuotaPeriods } from "$protocol/MenuBarQuotaPeriods";
   import MenuBarPeriodPicker from "../../../packages/plugin-ui/src/MenuBarPeriodPicker.svelte";
-  import DisplayAlertSettings from "./DisplayAlertSettings.svelte";
   import AgentSourcesSettings from "./AgentSourcesSettings.svelte";
   import QuotaFetchSettings from "./QuotaFetchSettings.svelte";
   import { summaryItems as items, popoverUsageItems, dashboardToolItems } from "../../../packages/plugin-ui/src/lib/settings-catalog";
@@ -83,7 +82,6 @@
     <AgentSourcesSettings {context} {settings} {saving} {save} />
   {:else if context.contribution.page === "quota-fetch"}
     <QuotaFetchSettings {context} {settings} {saving} {save} onSaved={next => { void save(async () => next); }} />
-  {:else if context.contribution.page === "notifications" || context.contribution.page === "display"}<DisplayAlertSettings {context} {settings} onSaved={next => { void save(async () => next); }}/>
   {:else if context.contribution.page === "menu"}<section aria-label="菜单栏显示内容">
           <p class="introduction">选择在菜单栏显示的内容</p>
           <div class="display-table" role="table" aria-label="菜单栏显示内容" aria-describedby="period-help items-help" aria-busy={saving}>

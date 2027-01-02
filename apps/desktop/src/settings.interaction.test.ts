@@ -50,11 +50,7 @@ it("设置窗口随安装、启停和卸载更新，删除当前功能时回到�
   let view = await open();
   try {
     expect(document.querySelector('nav [aria-label="功能设置"]')).toBeNull();
-    expect(rail("预警与通知")).toBeTruthy();
-    rail("预警与通知")!.click();
-    await vi.waitFor(() => expect(document.querySelector('[data-setting="notifications-enabled"]')).toBeTruthy());
-    rail("通用")!.click();
-    await tick();
+    expect(rail("预警与通知")).toBeNull();
     const search = document.querySelector<HTMLInputElement>('[aria-label="搜索全部设置"]')!;
     search.value = "自定义设置";
     search.dispatchEvent(new Event("input", { bubbles: true }));

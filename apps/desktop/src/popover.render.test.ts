@@ -154,44 +154,38 @@ describe("Agent 块", () => {
 });
 
 describe("底部按钮", () => {
-  it("设置就绪时可启用预警推送", () => {
+  it("底栏仅保留主界面、刷新与退出，不显示预警通知按钮", () => {
     const html = render(Actions, {
       props: {
-        pushEnabled: false,
-        settingsReady: true,
         started: true,
         busy: false,
         onMain: () => {},
         onRefresh: () => {},
-        onToggle: () => {},
         onQuit: () => {},
       },
     }).body;
 
     expect(text(html)).toContain("打开主界面");
     expect(text(html)).toContain("立即刷新");
-    expect(text(html)).toContain("启用预警通知");
+    expect(text(html)).not.toContain("启用预警通知");
+    expect(text(html)).not.toContain("暂停预警通知");
     expect(text(html)).not.toContain("暂停采集");
     expect(html).toContain('aria-label="退出 QuotaNest"');
     expect(html).not.toContain("disabled");
   });
 
-  it("推送已启用时可暂停，采集未启动不影响偏好", () => {
+  it("采集未启动时仅禁用立即刷新按钮", () => {
     const html = render(Actions, {
       props: {
-        pushEnabled: true,
-        settingsReady: true,
         started: false,
         busy: false,
         onMain: () => {},
         onRefresh: () => {},
-        onToggle: () => {},
         onQuit: () => {},
       },
     }).body;
 
-    expect(text(html)).toContain("暂停预警通知");
-    expect(html).toContain('aria-pressed="true"');
+    expect(text(html)).not.toContain("预警通知");
     expect(html.match(/disabled/g)?.length).toBe(1);
   });
 });

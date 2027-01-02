@@ -246,7 +246,7 @@ pub struct NotificationHub {
 pub fn quota_event_to_request(
     event: &HudEvent,
     preferences: &DesktopPreferences,
-    report: Option<&quotanest_protocol::models::UsageReport>,
+    account_key: Option<&str>,
 ) -> Option<NotificationRequest> {
     let (prefix, severity) = match event.kind {
         HudEventKind::QuotaExhausted => ("额度已耗尽", NotificationSeverity::Critical),
@@ -254,7 +254,10 @@ pub fn quota_event_to_request(
         HudEventKind::TurnCompleted => return None,
     };
 
-    let rule = crate::preferences::active_rule(preferences, report, &event.vendor);
+    let rule = preferences
+        .display_rules
+        .iter()
+        .find(|rule| rule.vendor == event.vendor && rule.account_key.as_deref() == account_key);
     let rule_push = rule
         .map(|item| item.message_push)
         .unwrap_or(preferences.message_push_enabled);
@@ -276,7 +279,13 @@ pub fn quota_event_to_request(
         title: format!("{vendor_label} {prefix} · {}", event.title),
         body: event.body.clone().unwrap_or_default(),
         severity,
-        dedupe_key: Some(format!("quota:{}:{}:{kind_key}", event.vendor, event.title)),
+        dedupe_key: Some(format!(
+            "quota:{}",
+            quotanest_collector::outlets::lan::hash_usage_token(&format!(
+                "{:?}",
+                (&event.vendor, &event.title, kind_key, account_key)
+            ))
+        )),
         cooldown_minutes: Some(cooldown),
     })
 }
@@ -440,15 +449,12 @@ pub async fn send_test(app: &AppHandle) -> Result<NotificationDispatchResult, St
 }
 
 /// 由 `TauriOutlet::emit` 异步调用：在 `usage` 插件启用且规则开启推送时送出额度预警通知。
-pub async fn handle_hud_event(app: AppHandle, event: HudEvent) {
+pub async fn handle_hud_event(app: AppHandle, event: HudEvent, account_key: Option<String>) {
     if !crate::plugins::is_enabled(&app, "usage") {
         return;
     }
     let prefs = crate::preferences::snapshot(&app).preferences;
-    let report = app
-        .try_state::<crate::state::DesktopState>()
-        .and_then(|state| state.outlet.latest_report());
-    let Some(request) = quota_event_to_request(&event, &prefs, report.as_deref()) else {
+    let Some(request) = quota_event_to_request(&event, &prefs, account_key.as_deref()) else {
         return;
     };
     let _ = dispatch(&app, "usage", request).await;

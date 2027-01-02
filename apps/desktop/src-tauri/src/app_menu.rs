@@ -7,7 +7,7 @@ use tauri::{
     },
 };
 
-pub const SETTINGS_PAGES: [(&str, &str); 9] = [
+pub const SETTINGS_PAGES: [(&str, &str); 8] = [
     ("general", "通用"),
     ("account", "账号管理"),
     (
@@ -20,7 +20,6 @@ pub const SETTINGS_PAGES: [(&str, &str); 9] = [
     ),
     ("popover", "弹窗"),
     ("dashboard", "主界面"),
-    ("notifications", "预警与通知"),
     ("plugins", "插件管理"),
     ("environment", "环境检测"),
     ("about", "关于"),

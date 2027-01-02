@@ -45,10 +45,9 @@
   let hoveredModelIdx = $state<number | null>(null);
   let hoveredMonth = $state<number | null>(null);
   let mounted = $state(false);
-  let forceSeq = $state(0);
-  let lastForceSeq = 0;
-  let requestSeq = 0;
-
+  let inFlight: Promise<void> | null = null;
+  let queued = false;
+  let forceQueued = false;
   // 多设备局域网汇总状态
   let peers = $state<LanPeerInfo[]>([]);
   let peersDialog = $state<HTMLDialogElement>();
@@ -60,9 +59,10 @@
   let peerError = $state("");
   let peerProbeMap = $state<Record<string, LanPeerProbeResult | null>>({});
   let probingPeerId = $state<string | null>(null);
-
-  const peerStatuses = $derived(summary?.peerStatuses ?? []);
-  const mergedDeviceCount = $derived(summary?.mergedDeviceCount ?? 1);
+  const queryKey = $derived(JSON.stringify([selectedYear, timeZone ?? ""]));
+  const matchesQuery = $derived(loadedQueryKey === queryKey || (!mounted && summary?.year === selectedYear));
+  const peerStatuses = $derived(matchesQuery ? summary?.peerStatuses ?? [] : []);
+  const mergedDeviceCount = $derived(matchesQuery ? summary?.mergedDeviceCount ?? 1 : 1);
   const hasOfflinePeer = $derived(
     peerStatuses.some(item => item.status === "offline" || item.status === "error"),
   );
@@ -98,7 +98,6 @@
       peers = next;
       peerHost = "";
       peerToken = "";
-      forceSeq++;
       await loadAnnual(true);
     } catch (cause) {
       peerError = cause instanceof Error ? cause.message : String(cause);
@@ -120,7 +119,6 @@
         token: null,
         enabled: !peer.enabled,
       });
-      forceSeq++;
       await loadAnnual(true);
     } catch (cause) {
       peerError = cause instanceof Error ? cause.message : String(cause);
@@ -135,7 +133,6 @@
     peerError = "";
     try {
       peers = await ipc.removeLanPeer(id);
-      forceSeq++;
       await loadAnnual(true);
     } catch (cause) {
       peerError = cause instanceof Error ? cause.message : String(cause);
@@ -165,23 +162,39 @@
       probingPeerId = null;
     }
   }
-
-  const queryKey = $derived(JSON.stringify([selectedYear, timeZone ?? ""]));
   const availableYears = $derived(
     summary?.availableYears?.length ? summary.availableYears : [selectedYear],
   );
-  const model = $derived(summary ? buildAnnualCardModel(summary, customHandle) : null);
-
-  async function loadAnnual(force: boolean) {
-    const seq = ++requestSeq;
+  const model = $derived(matchesQuery && summary ? buildAnnualCardModel(summary, customHandle) : null);
+  // 报告到达只追加一轮检查，不取消正在返回的同条件数据。
+  function loadAnnual(force: boolean): Promise<void> {
+    queued = true;
+    forceQueued ||= force;
+    if (!inFlight) {
+      inFlight = Promise.resolve().then(async () => {
+        try {
+          while (mounted && queued) {
+            const full = forceQueued;
+            queued = forceQueued = false;
+            await queryAnnual(full);
+          }
+        } finally {
+          inFlight = null;
+        }
+      });
+    }
+    return inFlight;
+  }
+  async function queryAnnual(force: boolean) {
     const key = queryKey;
     const known = !force && loadedQueryKey === key ? (revision ?? undefined) : undefined;
     if (!summary || loadedQueryKey !== key) loading = true;
     error = "";
     try {
       const response = await ipc.usageAnnual(selectedYear, timeZone, null, known);
-      if (seq !== requestSeq) return;
+      if (!mounted || key !== queryKey) return;
       if (response.kind === "changed") {
+        if (response.summary.year !== selectedYear) throw new Error("返回的统计年份不匹配");
         summary = response.summary;
         if (!handleEdited && !customHandle && response.summary.defaultHandle) {
           customHandle = response.summary.defaultHandle;
@@ -190,26 +203,25 @@
         loadedQueryKey = key;
         updatedAt = new Date().toISOString();
       } else {
+        if (!known || !summary || loadedQueryKey !== key) throw new Error("缺少年度数据，请重新刷新");
         revision = response.revision;
         loadedQueryKey = key;
         if (!updatedAt) updatedAt = new Date().toISOString();
       }
     } catch (cause) {
-      if (seq !== requestSeq) return;
+      if (!mounted || key !== queryKey) return;
       error = cause instanceof Error ? cause.message : String(cause);
     } finally {
-      if (seq === requestSeq) loading = false;
+      if (mounted && key === queryKey) loading = false;
     }
   }
 
   $effect(() => {
     const _key = queryKey;
     const _refresh = refreshKey;
-    const seq = forceSeq;
-    if (!mounted) return;
-    const force = seq !== lastForceSeq;
-    lastForceSeq = seq;
-    void loadAnnual(force);
+    if (mounted) untrack(() => {
+      if (!refreshing || loadedQueryKey !== queryKey) void loadAnnual(false);
+    });
   });
 
   onMount(() => {
@@ -219,9 +231,11 @@
     void loadPeers();
     void (async () => {
       try {
-        unlistenRefresh = await ipc.onRefresh(() => {
-          if (!disposed) forceSeq++;
+        const stop = await ipc.onRefresh(() => {
+          if (!disposed && !refreshing) void loadAnnual(true);
         });
+        if (disposed) stop();
+        else unlistenRefresh = stop;
       } catch {
         // 部分测试或隔离环境未注册 refresh 事件时忽略
       }
@@ -240,7 +254,6 @@
     error = "";
     try {
       await ipc.refresh();
-      forceSeq++;
       await loadAnnual(true);
     } catch (cause) {
       error = `刷新失败：${cause instanceof Error ? cause.message : String(cause)}`;
@@ -250,15 +263,19 @@
   }
 
   async function handleDownloadImage() {
-    if (!model || exporting) return;
+    if (!model || exporting || loading || error) return;
+    const selectedModel = model;
+    const exportKey = queryKey;
     exporting = true;
     exportNotice = null;
     try {
-      const pngBase64 = renderAnnualCardToPngBase64(model);
+      const pngBase64 = renderAnnualCardToPngBase64(selectedModel);
       try {
-        const savedPath = await ipc.exportUsageImage(pngBase64, model.year);
+        const savedPath = await ipc.exportUsageImage(pngBase64, selectedModel.year);
+        if (queryKey !== exportKey) return;
         exportNotice = { ok: true, text: `已保存高清图片至：${savedPath}` };
       } catch (hostErr) {
+        if (queryKey !== exportKey) return;
         // 若在纯浏览器隔离验收环境（无宿主文件导出实现），降级为浏览器直接下载
         const message = hostErr instanceof Error ? hostErr.message : String(hostErr);
         if (message.includes("不支持") || message.includes("API")) {
@@ -368,7 +385,7 @@
       </label>
       <span class="live-status" title="本机采集有新 Token 入账时自动增量刷新">
         <i class="live-dot" aria-hidden="true"></i>
-        实时同步{updatedAt ? ` · ${clockLabel(updatedAt, true, timeZone) ?? ""}` : ""}
+        {error ? "同步失败" : !matchesQuery ? "同步中" : "实时同步"}{matchesQuery && updatedAt ? ` · ${clockLabel(updatedAt, true, timeZone) ?? ""}` : ""}
       </span>
     </div>
     <div class="toolbar-right">
@@ -399,7 +416,7 @@
       <button
         type="button"
         class="toolbar-btn primary-gold"
-        disabled={!model || exporting || loading}
+        disabled={!model || exporting || loading || !!error}
         aria-busy={exporting}
         onclick={() => void handleDownloadImage()}
       >

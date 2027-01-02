@@ -1,7 +1,7 @@
 {
   "id": "usage",
   "name": "AI 额度与用量",
-  "version": "0.1.30",
+  "version": "0.1.32",
   "apiVersion": "^1.8.0",
   "dataVersion": 1,
   "platforms": [],
@@ -12,9 +12,7 @@
     "preferences.read",
     "usage.read",
     "usage.settings",
-    "usage.export",
-    "notifications.read",
-    "notifications.send"
+    "usage.export"
   ],
   "dependencies": {},
   "contributions": [
@@ -66,15 +64,6 @@
       "page": "dashboard",
       "title": "主界面显示",
       "order": 20
-    },
-    {
-      "id": "alerts",
-      "slot": "settings",
-      "page": "notifications",
-      "title": "AI 额度预警规则",
-      "icon": "bell",
-      "description": "按模型和账号设置文字预警、预警通知、预警阈值与推送频率。",
-      "order": 10
     },
     {
       "id": "codex",

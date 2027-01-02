@@ -6,12 +6,13 @@ use chrono::{DateTime, Utc};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use quotanest_collector::outlets::lan::{SanitizedUsageEvent, hash_usage_token};
+use quotanest_collector::outlets::lan::SanitizedUsageEvent;
 use quotanest_core::domain::UsageEvent;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::lan_peers::AnnualPeerStatus;
+use crate::lan_peers::{AnnualPeerStatus, PeerAnnualFetch, PeerPages};
+use quotanest_collector::store::sqlite_store::SqliteStore;
 
 /// 允许查询的最小与最大年份。
 pub const MIN_ANNUAL_YEAR: i32 = 1970;
@@ -259,21 +260,7 @@ pub fn merge_sanitized_events(
     let mut dedup: BTreeMap<(String, String), SanitizedUsageEvent> = BTreeMap::new();
 
     for event in local {
-        let item = SanitizedUsageEvent {
-            k: hash_usage_token(&event.key),
-            s: event
-                .session_id
-                .as_deref()
-                .filter(|value| !value.trim().is_empty())
-                .map(hash_usage_token),
-            t: event.at.timestamp_micros(),
-            v: event.vendor.clone(),
-            m: event.model.clone(),
-            i: event.input,
-            o: event.output,
-            r: event.cache_read,
-            w: event.cache_write,
-        };
+        let item = SanitizedUsageEvent::from(event);
         let key = (item.v.clone(), item.k.clone());
         match dedup.get_mut(&key) {
             Some(existing) => {
@@ -352,234 +339,302 @@ pub fn aggregate_annual_sanitized(
     merged_device_count: u32,
     peer_statuses: Vec<AnnualPeerStatus>,
 ) -> AnnualUsageSummary {
-    let vendor_filter: Option<BTreeSet<&str>> = allowed_vendors
-        .filter(|list| !list.is_empty())
-        .map(|list| list.iter().map(String::as_str).collect());
-
-    let mut input_sum = 0_u64;
-    let mut output_sum = 0_u64;
-    let mut cache_read_sum = 0_u64;
-    let mut cache_write_sum = 0_u64;
-    let mut total_tokens = 0_u64;
-    let mut turn_count = 0_u64;
-    let mut late_night_tokens = 0_u64;
-
-    #[derive(Default)]
-    struct TokenTotals {
-        input: u64,
-        output: u64,
-        cache_read: u64,
-        cache_write: u64,
-        total: u64,
-    }
-
-    let mut sessions: BTreeSet<(&str, &str)> = BTreeSet::new();
-    let mut daily_totals: BTreeMap<Date, u64> = BTreeMap::new();
-    let mut hourly_tokens = vec![0_u64; 24];
-    let mut late_hour_masks: BTreeMap<Date, u8> = BTreeMap::new();
-    let mut vendor_map: BTreeMap<&str, TokenTotals> = BTreeMap::new();
-    let mut model_map: BTreeMap<(&str, &str), TokenTotals> = BTreeMap::new();
-    let mut monthly_model_map: BTreeMap<(u8, &str), u64> = BTreeMap::new();
-    let mut timestamps_us: Vec<i64> = Vec::new();
-
-    for event in events {
-        if let Some(filter) = &vendor_filter
-            && !filter.contains(event.v.as_str())
-        {
-            continue;
-        }
-        let Ok(ts) = Timestamp::from_microsecond(event.t) else {
-            continue;
-        };
-        let zoned = ts.to_zoned(zone.clone());
-        if i32::from(zoned.year()) != year {
-            continue;
-        }
-
-        let total = sanitized_total(event);
-        input_sum = input_sum.saturating_add(event.i);
-        output_sum = output_sum.saturating_add(event.o);
-        cache_read_sum = cache_read_sum.saturating_add(event.r);
-        cache_write_sum = cache_write_sum.saturating_add(event.w);
-        total_tokens = total_tokens.saturating_add(total);
-        turn_count = turn_count.saturating_add(1);
-
-        let session_key = event
-            .s
-            .as_deref()
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or(event.k.as_str());
-        sessions.insert((event.v.as_str(), session_key));
-
-        let date = zoned.date();
-        let month = date.month() as u8;
-        let hour = usize::from(zoned.hour() as u8);
-        if total > 0 {
-            let entry = daily_totals.entry(date).or_insert(0);
-            *entry = entry.saturating_add(total);
-            let mm_entry = monthly_model_map
-                .entry((month, event.m.as_str()))
-                .or_insert(0);
-            *mm_entry = mm_entry.saturating_add(total);
-            if hour < 24 {
-                hourly_tokens[hour] = hourly_tokens[hour].saturating_add(total);
-            }
-            if hour < 6 {
-                late_night_tokens = late_night_tokens.saturating_add(total);
-                let mask = late_hour_masks.entry(date).or_insert(0);
-                *mask |= 1_u8 << hour;
-            }
-        }
-
-        let v_entry = vendor_map.entry(event.v.as_str()).or_default();
-        v_entry.input = v_entry.input.saturating_add(event.i);
-        v_entry.output = v_entry.output.saturating_add(event.o);
-        v_entry.cache_read = v_entry.cache_read.saturating_add(event.r);
-        v_entry.cache_write = v_entry.cache_write.saturating_add(event.w);
-        v_entry.total = v_entry.total.saturating_add(total);
-
-        let m_entry = model_map
-            .entry((event.v.as_str(), event.m.as_str()))
-            .or_default();
-        m_entry.input = m_entry.input.saturating_add(event.i);
-        m_entry.output = m_entry.output.saturating_add(event.o);
-        m_entry.cache_read = m_entry.cache_read.saturating_add(event.r);
-        m_entry.cache_write = m_entry.cache_write.saturating_add(event.w);
-        m_entry.total = m_entry.total.saturating_add(total);
-
-        timestamps_us.push(event.t);
-    }
-
-    let first_day = daily_totals.keys().next().map(format_date);
-    let last_day = daily_totals.keys().next_back().map(format_date);
-    let active_days = u32::try_from(daily_totals.len()).unwrap_or(u32::MAX);
-    let longest_streak_days = longest_consecutive_days(daily_totals.keys().copied());
-
-    let (peak_day, peak_day_tokens) = daily_totals
-        .iter()
-        .max_by(|(d1, t1), (d2, t2)| t1.cmp(t2).then_with(|| d2.cmp(d1)))
-        .map(|(d, t)| (Some(format_date(d)), *t))
-        .unwrap_or((None, 0));
-
-    let peak_hour = hourly_tokens
-        .iter()
-        .enumerate()
-        .filter(|(_, value)| **value > 0)
-        .max_by(|(h1, v1), (h2, v2)| v1.cmp(v2).then_with(|| h2.cmp(h1)))
-        .map(|(hour, _)| hour as u8);
-
-    let late_night_share_pct = if total_tokens > 0 {
-        (late_night_tokens as f64 / total_tokens as f64) * 100.0
-    } else {
-        0.0
-    };
-
-    let all_nighter_count = u32::try_from(
-        late_hour_masks
-            .values()
-            .filter(|mask| mask.count_ones() >= ALL_NIGHTER_MIN_HOURS)
-            .count(),
-    )
-    .unwrap_or(u32::MAX);
-    let longest_late_night_streak = longest_consecutive_days(late_hour_masks.keys().copied());
-
-    let (longest_focus_minutes, longest_focus_start, longest_focus_end) =
-        longest_focus_span(&mut timestamps_us);
-
-    let mut vendors: Vec<AnnualVendorUsage> = vendor_map
-        .into_iter()
-        .filter(|(_, value)| value.total > 0)
-        .map(|(vendor, value)| AnnualVendorUsage {
-            vendor: vendor.to_string(),
-            input: value.input,
-            output: value.output,
-            cache_read: value.cache_read,
-            cache_write: value.cache_write,
-            total_tokens: value.total,
-        })
-        .collect();
-    vendors.sort_by(|a, b| {
-        b.total_tokens
-            .cmp(&a.total_tokens)
-            .then_with(|| a.vendor.cmp(&b.vendor))
-    });
-
-    let mut models: Vec<AnnualModelUsage> = model_map
-        .into_iter()
-        .filter(|(_, value)| value.total > 0)
-        .map(|((vendor, model), value)| AnnualModelUsage {
-            vendor: vendor.to_string(),
-            model: model.to_string(),
-            input: value.input,
-            output: value.output,
-            cache_read: value.cache_read,
-            cache_write: value.cache_write,
-            total_tokens: value.total,
-        })
-        .collect();
-    models.sort_by(|a, b| {
-        b.total_tokens
-            .cmp(&a.total_tokens)
-            .then_with(|| a.model.cmp(&b.model))
-            .then_with(|| a.vendor.cmp(&b.vendor))
-    });
-
-    let daily: Vec<AnnualDailyUsage> = daily_totals
-        .into_iter()
-        .map(|(date, total)| AnnualDailyUsage {
-            day: format_date(&date),
-            total_tokens: total,
-        })
-        .collect();
-
-    let mut monthly_models: Vec<AnnualMonthlyModelUsage> = monthly_model_map
-        .into_iter()
-        .filter(|(_, total)| *total > 0)
-        .map(|((month, model), total_tokens)| AnnualMonthlyModelUsage {
-            month,
-            model: model.to_string(),
-            total_tokens,
-        })
-        .collect();
-    monthly_models.sort_by(|a, b| {
-        a.month
-            .cmp(&b.month)
-            .then_with(|| b.total_tokens.cmp(&a.total_tokens))
-            .then_with(|| a.model.cmp(&b.model))
-    });
-
-    AnnualUsageSummary {
+    let mut stats = AnnualStats::default();
+    stats.extend(year, zone, allowed_vendors, events);
+    stats.summary(
         year,
-        time_zone: time_zone_label,
+        time_zone_label,
         available_years,
-        first_day,
-        last_day,
-        input: input_sum,
-        output: output_sum,
-        cache_read: cache_read_sum,
-        cache_write: cache_write_sum,
-        total_tokens,
-        active_days,
-        longest_streak_days,
-        session_count: u64::try_from(sessions.len()).unwrap_or(u64::MAX),
-        turn_count,
-        late_night_share_pct,
-        peak_hour,
-        hourly_tokens,
-        all_nighter_count,
-        longest_late_night_streak,
-        longest_focus_minutes,
-        longest_focus_start,
-        longest_focus_end,
-        peak_day,
-        peak_day_tokens,
-        vendors,
-        models,
-        daily,
-        monthly_models,
         merged_device_count,
         peer_statuses,
-        default_handle: None,
+    )
+}
+
+#[derive(Default)]
+struct TokenTotals {
+    input: u64,
+    output: u64,
+    cache_read: u64,
+    cache_write: u64,
+    total: u64,
+}
+
+#[derive(Default)]
+struct AnnualStats {
+    input_sum: u64,
+    output_sum: u64,
+    cache_read_sum: u64,
+    cache_write_sum: u64,
+    total_tokens: u64,
+    turn_count: u64,
+    late_night_tokens: u64,
+    sessions: BTreeSet<(String, String)>,
+    daily_totals: BTreeMap<Date, u64>,
+    hourly_tokens: [u64; 24],
+    late_hour_masks: BTreeMap<Date, u8>,
+    vendor_map: BTreeMap<String, TokenTotals>,
+    model_map: BTreeMap<(String, String), TokenTotals>,
+    monthly_model_map: BTreeMap<(u8, String), u64>,
+    focus: BTreeMap<i64, i64>,
+}
+
+impl AnnualStats {
+    // 乱序补录可能把两个专注段连成一个。只检查时间点相邻的两个区间。
+    fn add_focus(&mut self, at: i64) {
+        let mut start = at;
+        let mut end = at;
+        if let Some((&lo, &hi)) = self.focus.range(..=at).next_back() {
+            if hi >= at {
+                return;
+            }
+            if at - hi <= FOCUS_GAP_MICROS {
+                start = lo;
+            }
+        }
+        if let Some((&lo, &hi)) = self.focus.range(at..).next()
+            && lo - at <= FOCUS_GAP_MICROS
+        {
+            end = hi;
+            self.focus.remove(&lo);
+        }
+        self.focus.insert(start, end);
+    }
+
+    fn extend(
+        &mut self,
+        year: i32,
+        zone: &TimeZone,
+        allowed_vendors: Option<&[String]>,
+        events: &[SanitizedUsageEvent],
+    ) {
+        for event in events {
+            if allowed_vendors
+                .is_some_and(|filter| !filter.is_empty() && !filter.contains(&event.v))
+            {
+                continue;
+            }
+            let Ok(ts) = Timestamp::from_microsecond(event.t) else {
+                continue;
+            };
+            let zoned = ts.to_zoned(zone.clone());
+            if i32::from(zoned.year()) != year {
+                continue;
+            }
+
+            let total = sanitized_total(event);
+            self.input_sum = self.input_sum.saturating_add(event.i);
+            self.output_sum = self.output_sum.saturating_add(event.o);
+            self.cache_read_sum = self.cache_read_sum.saturating_add(event.r);
+            self.cache_write_sum = self.cache_write_sum.saturating_add(event.w);
+            self.total_tokens = self.total_tokens.saturating_add(total);
+            self.turn_count = self.turn_count.saturating_add(1);
+
+            let session_key = event
+                .s
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or(event.k.as_str());
+            self.sessions
+                .insert((event.v.clone(), session_key.to_owned()));
+
+            let date = zoned.date();
+            let month = date.month() as u8;
+            let hour = usize::from(zoned.hour() as u8);
+            if total > 0 {
+                let entry = self.daily_totals.entry(date).or_insert(0);
+                *entry = entry.saturating_add(total);
+                let mm_entry = self
+                    .monthly_model_map
+                    .entry((month, event.m.clone()))
+                    .or_insert(0);
+                *mm_entry = mm_entry.saturating_add(total);
+                if hour < 24 {
+                    self.hourly_tokens[hour] = self.hourly_tokens[hour].saturating_add(total);
+                }
+                if hour < 6 {
+                    self.late_night_tokens = self.late_night_tokens.saturating_add(total);
+                    let mask = self.late_hour_masks.entry(date).or_insert(0);
+                    *mask |= 1_u8 << hour;
+                }
+            }
+
+            let v_entry = self.vendor_map.entry(event.v.clone()).or_default();
+            v_entry.input = v_entry.input.saturating_add(event.i);
+            v_entry.output = v_entry.output.saturating_add(event.o);
+            v_entry.cache_read = v_entry.cache_read.saturating_add(event.r);
+            v_entry.cache_write = v_entry.cache_write.saturating_add(event.w);
+            v_entry.total = v_entry.total.saturating_add(total);
+
+            let m_entry = self
+                .model_map
+                .entry((event.v.clone(), event.m.clone()))
+                .or_default();
+            m_entry.input = m_entry.input.saturating_add(event.i);
+            m_entry.output = m_entry.output.saturating_add(event.o);
+            m_entry.cache_read = m_entry.cache_read.saturating_add(event.r);
+            m_entry.cache_write = m_entry.cache_write.saturating_add(event.w);
+            m_entry.total = m_entry.total.saturating_add(total);
+
+            self.add_focus(event.t);
+        }
+    }
+    fn summary(
+        &self,
+        year: i32,
+        time_zone_label: String,
+        available_years: Vec<i32>,
+        merged_device_count: u32,
+        peer_statuses: Vec<AnnualPeerStatus>,
+    ) -> AnnualUsageSummary {
+        let input_sum = self.input_sum;
+        let output_sum = self.output_sum;
+        let cache_read_sum = self.cache_read_sum;
+        let cache_write_sum = self.cache_write_sum;
+        let total_tokens = self.total_tokens;
+        let turn_count = self.turn_count;
+        let late_night_tokens = self.late_night_tokens;
+        let sessions = &self.sessions;
+        let daily_totals = &self.daily_totals;
+        let hourly_tokens = &self.hourly_tokens;
+        let late_hour_masks = &self.late_hour_masks;
+        let vendor_map = &self.vendor_map;
+        let model_map = &self.model_map;
+        let monthly_model_map = &self.monthly_model_map;
+        let first_day = daily_totals.keys().next().map(format_date);
+        let last_day = daily_totals.keys().next_back().map(format_date);
+        let active_days = u32::try_from(daily_totals.len()).unwrap_or(u32::MAX);
+        let longest_streak_days = longest_consecutive_days(daily_totals.keys().copied());
+
+        let (peak_day, peak_day_tokens) = daily_totals
+            .iter()
+            .max_by(|(d1, t1), (d2, t2)| t1.cmp(t2).then_with(|| d2.cmp(d1)))
+            .map(|(d, t)| (Some(format_date(d)), *t))
+            .unwrap_or((None, 0));
+
+        let peak_hour = hourly_tokens
+            .iter()
+            .enumerate()
+            .filter(|(_, value)| **value > 0)
+            .max_by(|(h1, v1), (h2, v2)| v1.cmp(v2).then_with(|| h2.cmp(h1)))
+            .map(|(hour, _)| hour as u8);
+
+        let late_night_share_pct = if total_tokens > 0 {
+            (late_night_tokens as f64 / total_tokens as f64) * 100.0
+        } else {
+            0.0
+        };
+
+        let all_nighter_count = u32::try_from(
+            late_hour_masks
+                .values()
+                .filter(|mask| mask.count_ones() >= ALL_NIGHTER_MIN_HOURS)
+                .count(),
+        )
+        .unwrap_or(u32::MAX);
+        let longest_late_night_streak = longest_consecutive_days(late_hour_masks.keys().copied());
+
+        let (longest_focus_minutes, longest_focus_start, longest_focus_end) = focus_label(
+            self.focus
+                .iter()
+                .map(|(&start, &end)| (start, end))
+                .max_by_key(|(start, end)| (end - start, std::cmp::Reverse(*start))),
+        );
+
+        let mut vendors: Vec<AnnualVendorUsage> = vendor_map
+            .iter()
+            .filter(|(_, value)| value.total > 0)
+            .map(|(vendor, value)| AnnualVendorUsage {
+                vendor: vendor.to_string(),
+                input: value.input,
+                output: value.output,
+                cache_read: value.cache_read,
+                cache_write: value.cache_write,
+                total_tokens: value.total,
+            })
+            .collect();
+        vendors.sort_by(|a, b| {
+            b.total_tokens
+                .cmp(&a.total_tokens)
+                .then_with(|| a.vendor.cmp(&b.vendor))
+        });
+
+        let mut models: Vec<AnnualModelUsage> = model_map
+            .iter()
+            .filter(|(_, value)| value.total > 0)
+            .map(|((vendor, model), value)| AnnualModelUsage {
+                vendor: vendor.to_string(),
+                model: model.to_string(),
+                input: value.input,
+                output: value.output,
+                cache_read: value.cache_read,
+                cache_write: value.cache_write,
+                total_tokens: value.total,
+            })
+            .collect();
+        models.sort_by(|a, b| {
+            b.total_tokens
+                .cmp(&a.total_tokens)
+                .then_with(|| a.model.cmp(&b.model))
+                .then_with(|| a.vendor.cmp(&b.vendor))
+        });
+
+        let daily: Vec<AnnualDailyUsage> = daily_totals
+            .iter()
+            .map(|(date, total)| AnnualDailyUsage {
+                day: format_date(date),
+                total_tokens: *total,
+            })
+            .collect();
+
+        let mut monthly_models: Vec<AnnualMonthlyModelUsage> = monthly_model_map
+            .iter()
+            .filter(|(_, total)| **total > 0)
+            .map(|((month, model), total_tokens)| AnnualMonthlyModelUsage {
+                month: *month,
+                model: model.to_string(),
+                total_tokens: *total_tokens,
+            })
+            .collect();
+        monthly_models.sort_by(|a, b| {
+            a.month
+                .cmp(&b.month)
+                .then_with(|| b.total_tokens.cmp(&a.total_tokens))
+                .then_with(|| a.model.cmp(&b.model))
+        });
+
+        AnnualUsageSummary {
+            year,
+            time_zone: time_zone_label,
+            available_years,
+            first_day,
+            last_day,
+            input: input_sum,
+            output: output_sum,
+            cache_read: cache_read_sum,
+            cache_write: cache_write_sum,
+            total_tokens,
+            active_days,
+            longest_streak_days,
+            session_count: u64::try_from(sessions.len()).unwrap_or(u64::MAX),
+            turn_count,
+            late_night_share_pct,
+            peak_hour,
+            hourly_tokens: hourly_tokens.to_vec(),
+            all_nighter_count,
+            longest_late_night_streak,
+            longest_focus_minutes,
+            longest_focus_start,
+            longest_focus_end,
+            peak_day,
+            peak_day_tokens,
+            vendors,
+            models,
+            daily,
+            monthly_models,
+            merged_device_count,
+            peer_statuses,
+            default_handle: None,
+        }
     }
 }
 
@@ -607,39 +662,11 @@ fn longest_consecutive_days(dates: impl IntoIterator<Item = Date>) -> u32 {
     best
 }
 
-fn longest_focus_span(timestamps_us: &mut [i64]) -> (u32, Option<String>, Option<String>) {
-    if timestamps_us.is_empty() {
+fn focus_label(interval: Option<(i64, i64)>) -> (u32, Option<String>, Option<String>) {
+    let Some((best_start, best_end)) = interval else {
         return (0, None, None);
-    }
-    timestamps_us.sort_unstable();
-    let mut best_start = timestamps_us[0];
-    let mut best_end = timestamps_us[0];
-    let mut best_span = 0_i64;
-
-    let mut run_start = timestamps_us[0];
-    let mut run_end = timestamps_us[0];
-
-    for &at in &timestamps_us[1..] {
-        if at.saturating_sub(run_end) <= FOCUS_GAP_MICROS {
-            run_end = at;
-        } else {
-            let span = run_end.saturating_sub(run_start);
-            if span > best_span {
-                best_span = span;
-                best_start = run_start;
-                best_end = run_end;
-            }
-            run_start = at;
-            run_end = at;
-        }
-    }
-    let last_span = run_end.saturating_sub(run_start);
-    if last_span > best_span {
-        best_span = last_span;
-        best_start = run_start;
-        best_end = run_end;
-    }
-
+    };
+    let best_span = best_end - best_start;
     let minutes = if best_span <= 0 {
         1
     } else {
@@ -650,4 +677,98 @@ fn longest_focus_span(timestamps_us: &mut [i64]) -> (u32, Option<String>, Option
     let start_iso = DateTime::from_timestamp_micros(best_start).map(|at| at.to_rfc3339());
     let end_iso = DateTime::from_timestamp_micros(best_end).map(|at| at.to_rfc3339());
     (minutes, start_iso, end_iso)
+}
+
+/// 仅保留最近一个查询，切换查询条件或账本代次时可随时丢弃。
+#[derive(Default)]
+pub struct AnnualCache {
+    scope: String,
+    cursor: i64,
+    peers: Vec<PeerPages>,
+    seen: std::collections::HashSet<(String, String)>,
+    stats: AnnualStats,
+}
+
+pub struct AnnualQuery<'a> {
+    pub year: i32,
+    pub zone: &'a TimeZone,
+    pub label: String,
+    pub start: DateTime<Utc>,
+    pub end: DateTime<Utc>,
+    pub vendors: Option<&'a [String]>,
+    pub available_years: Vec<i32>,
+}
+
+impl AnnualCache {
+    /// 返回统计包及本轮参与合并的原始事件数，便于验证增量路径。
+    pub fn update(
+        &mut self,
+        store: &SqliteStore,
+        q: AnnualQuery<'_>,
+        peers: &[PeerAnnualFetch],
+    ) -> (AnnualUsageSummary, usize) {
+        let generation = store.append_generation();
+        let scope = format!(
+            "{}:{}:{}:{}:{:?}",
+            generation, q.start, q.end, q.label, q.vendors
+        );
+        let mut append = self.scope == scope
+            && peers.len() == self.peers.len()
+            && peers
+                .iter()
+                .zip(&self.peers)
+                .all(|(new, old)| new.events.shares_prefix(old));
+        let mut scanned = 0;
+        let (merged, cursor) = loop {
+            let after = if append { self.cursor } else { 0 };
+            let rows = store.usage_page(q.start, q.end, after, u32::MAX);
+            let cursor = rows.last().map_or(after, |(id, _)| *id);
+            let local: Vec<_> = rows.into_iter().map(|(_, event)| event).collect();
+            let remote: Vec<_> = peers
+                .iter()
+                .enumerate()
+                .flat_map(|(idx, peer)| {
+                    let first = if append {
+                        self.peers[idx].pages.len()
+                    } else {
+                        0
+                    };
+                    peer.events.pages[first..].iter().map(|p| p.as_slice())
+                })
+                .collect();
+            scanned += local.len() + remote.iter().map(|p| p.len()).sum::<usize>();
+            let merged = merge_sanitized_events(&local, &remote);
+            // 新增副本可能改变胜出记录或补齐会话。冲突时回到完整的跨机去重规则。
+            if append
+                && merged
+                    .iter()
+                    .any(|e| self.seen.contains(&(e.v.clone(), e.k.clone())))
+            {
+                append = false;
+                continue;
+            }
+            if append && store.append_generation() != generation {
+                append = false;
+                continue;
+            }
+            break (merged, cursor);
+        };
+        if !append {
+            *self = Self::default();
+        }
+        self.scope = scope;
+        self.cursor = cursor;
+        self.peers = peers.iter().map(|peer| peer.events.clone()).collect();
+        self.stats.extend(q.year, q.zone, q.vendors, &merged);
+        self.seen.extend(merged.into_iter().map(|e| (e.v, e.k)));
+        let devices = 1 + peers
+            .iter()
+            .filter(|p| matches!(p.status.status.as_str(), "online" | "cached"))
+            .count() as u32;
+        let statuses = peers.iter().map(|p| p.status.clone()).collect();
+        let result = self
+            .stats
+            .summary(q.year, q.label, q.available_years, devices, statuses);
+        (result, scanned)
+    }
 }

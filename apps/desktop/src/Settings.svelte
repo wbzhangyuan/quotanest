@@ -15,7 +15,6 @@
   import { type SettingEntry } from "./lib/settings-catalog";
   import SettingsPanels from "./SettingsPanels.svelte";
   import MenuPreview from "./MenuPreview.svelte";
-  import NotificationSettings from "./NotificationSettings.svelte";
   import logo from "./assets/logo.png";
   import { version as appVersion } from "../src-tauri/tauri.conf.json";
   import { pluginSettingsOrder, settingsNavigation, isMac, type NavigationItem } from "./lib/settings-plugins";
@@ -269,8 +268,7 @@
     let navigationVersion = 0;
     function navigate(value: string | null) {
       if (!disposed && value && (/^[a-zA-Z0-9_-]+$/).test(value)) {
-        const mapped = value === "alerts" || value === "display" ? "notifications" : value;
-        openPage(mapped === "account" || pages.some(item => item.id === mapped) ? mapped : "general");
+        openPage(value === "account" || pages.some(item => item.id === value) ? value : "general");
       }
     }
     void (async () => {
@@ -422,8 +420,6 @@
             <div class="settings-meta"><h2>QuotaNest 账号</h2><p>查看个人资料和登录状态。</p></div>
             <div><button class="settings-button" onclick={() => openPage("account")}>账号管理 <Icon name="chevron" size={13}/></button></div>
           </section>
-        {:else if page === "notifications"}
-          <NotificationSettings {settings} {saving} onsave={save} />
         {/if}
         {#if page !== "general"}
           {#if $pluginFeed.loading}<p role="status">正在读取插件…</p>

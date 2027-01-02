@@ -296,7 +296,7 @@ struct SchedulerState {
     watches: BTreeMap<String, WatchHandle>,
 
     /// 额度线算出来、等着下一次组装报告时一起发的告警事件。
-    pending_quota_events: Vec<HudEvent>,
+    pending_quota_events: Vec<(HudEvent, Option<String>)>,
 
     /// 目录变化汇流通道的发送端，**只在起跑期间存在**。
     ///
@@ -1305,7 +1305,16 @@ impl SchedulerInner {
                             self.store.mark_announced(key);
                             announced.insert(key.clone());
                         }
-                        events.extend(outcome.events);
+                        let account = window
+                            .account_key
+                            .clone()
+                            .or_else(|| normalized.account.as_ref().map(|a| a.key.clone()));
+                        events.extend(
+                            outcome
+                                .events
+                                .into_iter()
+                                .map(|event| (event, account.clone())),
+                        );
                     }
                     self.lock_state().pending_quota_events.extend(events);
                 }
@@ -1433,7 +1442,7 @@ impl SchedulerInner {
         let notices = self.registry.notices();
 
         let mut slices: Vec<AgentSlice> = Vec::new();
-        let mut events: Vec<HudEvent> = {
+        let quota_events = {
             let mut guard = self.lock_state();
             if guard.superseded(generation) {
                 return;
@@ -1476,6 +1485,7 @@ impl SchedulerInner {
                 .token_buckets(now - self.history.max(TimeDelta::hours(48))),
         );
 
+        let mut events = Vec::new();
         // 快照与窗口都从 `slices` 借：它们就是切片里的那两个字段，另存一份只是多一次深拷贝。
         let mut keep: BTreeSet<String> = BTreeSet::new();
         for snapshot in slices.iter().filter_map(|slice| slice.activity.as_ref()) {
@@ -1533,6 +1543,9 @@ impl SchedulerInner {
         }
 
         for outlet in &self.outlets {
+            for (event, account) in &quota_events {
+                outlet.emit_for_account(event.clone(), account.clone());
+            }
             for event in &events {
                 outlet.emit(event.clone());
             }

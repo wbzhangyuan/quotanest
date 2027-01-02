@@ -34,6 +34,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
             tauri_plugin_positioner::on_tray_event(tray.app_handle(), &event);
+            windows::record_tray_event(&event);
             // 认「抬起」而不是「按下」：按下就切换会让一次点击在某些平台上触发两回。
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,

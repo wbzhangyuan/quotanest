@@ -144,14 +144,12 @@ impl Outlet for TauriOutlet {
     }
 
     fn emit(&self, event: HudEvent) {
-        self.push(EVENT_EVENT, event.clone());
-        // 不阻塞 Outlet：转交异步任务由宿主通知中心决定是否派发系统通知。
-        if let Some(app) = self.app.get() {
-            let handle = app.clone();
-            tauri::async_runtime::spawn(async move {
-                crate::notifications::handle_hud_event(handle, event).await;
-            });
-        }
+        self.emit_for_account(event, None);
+    }
+
+    fn emit_for_account(&self, event: HudEvent, _account_key: Option<String>) {
+        // 预警通知功能暂已下线，此处仅推送前端事件，不再触发系统通知横幅。
+        self.push(EVENT_EVENT, event);
     }
 
     fn status(&self) -> broadcast::Receiver<OutletStatus> {

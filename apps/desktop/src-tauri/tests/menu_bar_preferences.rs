@@ -275,7 +275,7 @@ fn display_rules_validate_and_survive_settings_reload() {
     }
     assert_eq!(
         warning_rules(&restored).get(&("claude".into(), Some("known-account".into()))),
-        Some(&None)
+        Some(&Some(20))
     );
 }
 

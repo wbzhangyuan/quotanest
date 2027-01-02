@@ -19,15 +19,13 @@ const settingsCategories = [
   { id: "sources", label: "AI 来源", icon: "layers", description: "自动检测本机已安装的主流 AI Agent 并管理启用状态。" },
   { id: "popover", label: "弹窗显示", icon: "layers", description: "独立选择点击任务栏图标后弹窗中的显示内容。" },
   { id: "dashboard", label: "主界面显示", icon: "layers", description: "选择在主界面中显示的 AI 工具用量与额度。" },
-  { id: "notifications", label: "预警与通知", icon: "bell", description: "管理全局预警通知、本机系统通知通道与各功能插件的预警规则。" },
   { id: "plugins", label: "插件管理", icon: "layers", description: "安装、启用、停用和更新本机功能插件。" },
   { id: "calendar", label: "日历", icon: "calendar", description: "设置星期起始日、列高亮、农历、节日与休息制度。" },
   { id: "notch", label: "隐藏刘海", icon: "computer", description: "让菜单栏回到完整宽度，设置自动隐藏和双击隐藏刘海。" },
-  { id: "display", label: "AI 额度预警规则", icon: "bell", description: "按模型和账号设置文字预警、预警通知、预警阈值与推送频率。" },
   { id: "environment", label: "环境检测", icon: "computer", description: "检查采集服务、插件与本机数据来源。" },
   { id: "about", label: "关于", icon: "info", description: "了解 QuotaNest、当前版本与更新记录。" },
 ] as const;
-export const settingsPages = settingsCategories.filter(page => ["general", "account", "menu", "notifications", "plugins", "environment", "about"].includes(page.id));
+export const settingsPages = settingsCategories.filter(page => ["general", "account", "menu", "plugins", "environment", "about"].includes(page.id));
 export type SettingsPage = string;
 export const summaryItems: { key: keyof MenuBarItems; label: string; vendor?: keyof MenuBarQuotaPeriods; keywords?: string }[] = [
   { key: "codex", label: "Codex", vendor: "codex" },
@@ -80,14 +78,13 @@ function entry(page: SettingsPage, id: string, label: string, target: string, ke
   const pluginId = page === "calendar" || id === "popover-calendar" ? "calendar"
     : page === "notch" ? "notch"
     : id.startsWith("system-") || id.startsWith("network-length-") ? "system"
-    : id === "quota-fetch" || id === "rule-4" || id === "sources" || page === "sources" || page === "popover" || page === "dashboard" || page === "display" || id.startsWith("menu-") || id.startsWith("period-") ? "usage"
+    : id === "quota-fetch" || id === "rule-4" || id === "sources" || page === "sources" || page === "popover" || page === "dashboard" || id.startsWith("menu-") || id.startsWith("period-") ? "usage"
     : id === "plugin-display-pomodoro" ? "pomodoro" : undefined;
   if (!pluginId) return { id, label, page, category, target, keywords };
   const names: Record<string, string> = { calendar: "日历", notch: "隐藏刘海", system: "系统监控", usage: "AI 额度与用量", pomodoro: "番茄钟" };
   const scope = `[data-plugin-settings="${pluginId}"]`;
-  const tab = { sources: "sources", popover: "display", dashboard: "dashboard-display", display: "alerts" }[id];
-  const fallback = id.startsWith("rule-") ? `${scope} .rules-page`
-    : id === "calendar-big-week" ? `${scope} [data-setting="calendar-schedule"]` : scope;
+  const tab = { sources: "sources", popover: "display", dashboard: "dashboard-display" }[id];
+  const fallback = id === "calendar-big-week" ? `${scope} [data-setting="calendar-schedule"]` : scope;
   return { id, label, page: "plugins", pluginId, category: `插件管理 · ${names[pluginId]}`,
     target: tab ? `${scope} [data-preference-tab="${tab}"]` : target === "main header" ? scope : `${scope} ${target}`,
     fallback, keywords: `${category} ${keywords}` };
@@ -96,10 +93,6 @@ export const settingEntries: SettingEntry[] = [
   ...settingsCategories.map(page => entry(page.id, page.id, page.label, "main header")),
   entry("environment", "diagnose", "检测采集环境", '[data-setting="diagnose"]', "诊断 ChatGPT 端口 命令 日志 权限 排查"),
   entry("general", "time", "应用时区", ".time-section", "软件时区设置 地区 时间"),
-  entry("notifications", "notifications-enabled", "启用预警通知", '[data-setting="notifications-enabled"]', "全局 推送 提醒 开关"),
-  entry("notifications", "notifications-interval", "默认推送冷却", '[data-setting="notifications-interval"]', "间隔 分钟 防打扰"),
-  entry("notifications", "notifications-native", "本机系统通知", '[data-setting="notifications-native"]', "横幅 权限 macOS Windows"),
-  entry("notifications", "notifications-test", "发送测试通知", '[data-setting="notifications-test"]', "测试 横幅 验证"),
   entry("account", "login", "登录账号", '[data-setting="login"]', "注册账号"),
   entry("account", "profile", "个人资料", '[data-setting="profile"]'),
   entry("account", "avatar", "账号头像", '[data-setting="avatar"]'),
@@ -132,7 +125,6 @@ export const settingEntries: SettingEntry[] = [
   ].map(([key, label, keywords]) => entry("calendar", `calendar-${key}`, label, `[data-setting="calendar-${key}"]`, keywords)),
   ...notchOptions.map(item => entry("notch", `notch-${item.key}`, item.label, `[data-setting="notch-${item.key}"]`, item.help)),
   ...applicationOptions.map(item => entry("general", `notch-${item.key}`, item.label, `[data-setting="notch-${item.key}"]`, item.help)),
-  ...["文字预警变色", "预警通知", "预警阈值", "推送频率"].map((label, index) => entry("display", `rule-${index}`, label, `[data-setting="rule-${index}"]`, index === 1 ? "消息推送 提醒" : "")),
   entry("plugins", "rule-4", "获取频率", '[data-setting="rule-4"]', "额度读取 更新 秒 套餐余额"),
   entry("about", "version", "当前版本", '[aria-label="当前版本"]'),
   entry("about", "introduction", "软件简介", '[aria-labelledby="about-introduction"]'),

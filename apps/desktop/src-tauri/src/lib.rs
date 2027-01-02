@@ -126,6 +126,7 @@ pub fn run() {
             commands::refresh,
             commands::open_main,
             commands::open_settings,
+            windows::fit_popover_height,
             about::open_reference_repository,
             app_menu::pending_settings_page,
             commands::quit,

@@ -244,7 +244,10 @@ pub async fn usage_annual(
     let peer_results: Vec<_> = fetched.into_iter().map(|(_, item)| item).collect();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let local_rev = store.usage_revision();
+        let local_rev = quotanest_collector::outlets::lan::hash_usage_token(&format!(
+            "{}:{year}:{zone_label}:{vendors:?}",
+            store.snapshot_revision()
+        ));
         let combined_revision = if peer_results.is_empty() {
             local_rev
         } else {
@@ -268,32 +271,22 @@ pub async fn usage_annual(
                 let available_years =
                     crate::annual_summary::available_years_from_bounds(merged_bounds, &zone, year);
 
-                let local_events = store.usage_events_between(start, end);
-                let remote_slices: Vec<&[quotanest_collector::outlets::lan::SanitizedUsageEvent]> =
-                    peer_results
-                        .iter()
-                        .map(|item| item.events.as_slice())
-                        .collect();
-                let merged_events =
-                    crate::annual_summary::merge_sanitized_events(&local_events, &remote_slices);
-
-                let remote_merged_count = peer_results
-                    .iter()
-                    .filter(|item| item.status.status == "online" || item.status.status == "cached")
-                    .count();
-                let merged_device_count =
-                    1_u32.saturating_add(u32::try_from(remote_merged_count).unwrap_or(0));
-                let peer_statuses = peer_results.into_iter().map(|item| item.status).collect();
-
-                let mut summary = crate::annual_summary::aggregate_annual_sanitized(
-                    year,
-                    &zone,
-                    zone_label,
-                    available_years,
-                    &merged_events,
-                    vendors.as_deref(),
-                    merged_device_count,
-                    peer_statuses,
+                use crate::annual_summary::{AnnualCache, AnnualQuery};
+                static CACHE: std::sync::LazyLock<std::sync::Mutex<AnnualCache>> =
+                    std::sync::LazyLock::new(Default::default);
+                let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+                let (mut summary, _) = cache.update(
+                    &store,
+                    AnnualQuery {
+                        year,
+                        zone: &zone,
+                        label: zone_label,
+                        start,
+                        end,
+                        vendors: vendors.as_deref(),
+                        available_years,
+                    },
+                    &peer_results,
                 );
                 summary.default_handle = crate::annual_summary::current_os_username();
                 summary

@@ -65,7 +65,7 @@
   }
   const permissionLabels: Record<string, string> = {
     storage: "插件本地设置", background: "后台运行", "preferences.read": "读取显示偏好",
-    "usage.read": "读取额度与聚合用量", "usage.settings": "调整用量显示与预警", "usage.export": "导出用量",
+    "usage.read": "读取额度与聚合用量", "usage.settings": "调整用量显示", "usage.export": "导出用量",
     "calendar.read": "读取系统日历", "calendar.settings": "调整日历显示",
     "system.read": "读取系统指标", "system.settings": "调整系统指标显示",
     "notch.read": "读取刘海与屏幕状态", "notch.control": "控制刘海显示",

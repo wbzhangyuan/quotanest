@@ -13,11 +13,10 @@ export function pluginStatus(plugin: PluginInfo): string {
 }
 
 const settingsCopy: Record<string, { title: string; description: string; group?: string }> = {
-  "usage/menu": { title: "菜单栏显示内容", description: "选择常驻菜单栏的额度与今日 Token。可选周期取决于当前账号。", group: "菜单栏、弹窗、主界面与额度预警" },
+  "usage/menu": { title: "菜单栏显示内容", description: "选择常驻菜单栏的额度与今日 Token。可选周期取决于当前账号。", group: "菜单栏、弹窗与主界面显示" },
   "usage/display": { title: "弹窗显示项", description: "选择点击托盘图标后显示的内容与来源。" },
   "usage/dashboard-display": { title: "主界面显示", description: "选择主界面显示的来源。隐藏后，后台仍会采集并保留历史。" },
   "usage/quota-fetch": { title: "套餐余额与获取频率", description: "控制是否读取各厂商剩余额度，并按本机账号设置额度获取间隔。" },
-  "usage/alerts": { title: "AI 额度预警规则", description: "按本机账号设置文字预警、预警阈值与通知推送规则。" },
   "system/preferences": { title: "系统监控指标", description: "选择每 2 秒更新的指标。上传和下载支持 3–8 字符宽度。", group: "CPU、GPU、内存、硬盘与实时网速" },
   "calendar/display": { title: "日历显示", description: "选择是否在弹窗显示日历。macOS 日程需要系统授权。", group: "农历、节日、法定调休与个人作息" },
   "calendar/preferences": { title: "日历与作息", description: "配置星期起始日、日期标记与个人休息制度。" },
@@ -50,25 +49,24 @@ const features: Record<string, { icon: string; rank: number }> = {
   notch: { icon: "computer", rank: 5 },
 };
 
-// 已发布插件中，日历显示与旧版用量预警使用早期贡献点命名；其余插件按声明归类。
+// 已发布插件中，日历显示使用早期贡献点命名；其余插件按声明归类。
 function destination(id: string, c: Contribution) {
   if (id === "calendar" && c.id === "display") return "popover";
-  if (id === "usage" && c.id === "alerts") return "notifications";
-  if (c.page && ["menu", "popover", "dashboard", "notifications"].includes(c.page)) return c.page;
+  if (c.page && ["menu", "popover", "dashboard"].includes(c.page)) return c.page;
   return "feature:" + id;
 }
 
 export function settingsNavigation(plugins: PluginInfo[]) {
   const panels = plugins.filter(p => p.enabled).flatMap(plugin =>
-    plugin.manifest.contributions.filter(c => c.slot === "settings").map(contribution =>
-      ({ plugin, contribution, page: destination(plugin.manifest.id, contribution) })))
+    plugin.manifest.contributions
+      .filter(c => c.slot === "settings" && c.page !== "notifications" && !(plugin.manifest.id === "usage" && c.id === "alerts"))
+      .map(contribution => ({ plugin, contribution, page: destination(plugin.manifest.id, contribution) })))
     .sort((a, b) => (a.contribution.order ?? 50) - (b.contribution.order ?? 50));
   const basic: NavigationItem[] = [
     { ...settingsPages[0], group: "基础设置" },
     { id: "menu", icon: "menubar", label: menuLabel, group: "基础设置", description: "选择显示内容，在「显示顺序」中拖动项目或使用方向键调整位置。" },
     { id: "popover", icon: "message", label: "弹窗", group: "基础设置", description: "选择点击托盘图标后显示的内容。" },
     { id: "dashboard", icon: "overview", label: "主界面", group: "基础设置", description: "选择主界面显示的来源。隐藏来源后仍会保留历史。" },
-    { id: "notifications", icon: "bell", label: "预警与通知", group: "基础设置", description: "管理全局预警通知、本机系统通知通道，以及各功能插件的预警规则。" },
   ];
   const functions: NavigationItem[] = [];
   for (const { plugin, contribution, page } of panels) {
@@ -93,7 +91,6 @@ function entryContribution(entry: SettingEntry) {
   if (pluginId === "usage") {
     if (/^(menu|period)-/.test(id)) return "menu";
     if (id === "rule-4" || id === "quota-fetch") return "quota-fetch";
-    if (id.startsWith("rule-") || id === "display") return "alerts";
     if (id.startsWith("popover")) return "display";
     if (id.startsWith("dashboard")) return "dashboard-display";
     return "sources";

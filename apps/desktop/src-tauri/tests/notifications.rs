@@ -203,6 +203,16 @@ fn quota_event_mapping_respects_rule_and_ignores_turns() {
     prefs.display_rules[0].message_push = true;
     let mapped_custom = quota_event_to_request(&low_event, &prefs, None).unwrap();
     assert_eq!(mapped_custom.cooldown_minutes, Some(3));
+    prefs.display_rules[0].account_key = Some("acct-a".into());
+    prefs.display_rules[0].message_push = false;
+    assert!(quota_event_to_request(&low_event, &prefs, Some("acct-a")).is_none());
+    let other = quota_event_to_request(&low_event, &prefs, Some("acct-b")).unwrap();
+    assert_eq!(other.cooldown_minutes, Some(10));
+    prefs.display_rules[0].message_push = true;
+    let own = quota_event_to_request(&low_event, &prefs, Some("acct-a")).unwrap();
+    assert_eq!(own.cooldown_minutes, Some(3));
+    assert_ne!(own.dedupe_key, other.dedupe_key);
+    assert!(!own.dedupe_key.unwrap().contains("acct-a"));
 }
 
 #[tokio::test]

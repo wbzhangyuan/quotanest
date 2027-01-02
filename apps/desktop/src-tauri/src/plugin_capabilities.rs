@@ -91,6 +91,25 @@ pub async fn plugin_authorize_event(
         .authorize(&id, permission)
 }
 
+fn request_limit(method: &str) -> usize {
+    if method == "usage.export-image" {
+        // PNG 另按解码后的大小验收。这里只给 Base64 和限长文件名留出空间。
+        crate::platform::MAX_EXPORT_IMAGE_BYTES.div_ceil(3) * 4 + 4096
+    } else {
+        zyglance_plugin_sdk::MAX_MESSAGE_BYTES
+    }
+}
+
+#[test]
+fn only_png_export_gets_encoding_overhead() {
+    let encoded = crate::platform::MAX_EXPORT_IMAGE_BYTES.div_ceil(3) * 4;
+    assert!(request_limit("usage.export-image") >= encoded + 256);
+    assert_eq!(
+        request_limit("usage.export"),
+        zyglance_plugin_sdk::MAX_MESSAGE_BYTES
+    );
+}
+
 #[tauri::command]
 pub async fn plugin_capability(
     window: tauri::WebviewWindow,
@@ -102,7 +121,7 @@ pub async fn plugin_capability(
     if serde_json::to_vec(&params)
         .map_err(|e| e.to_string())?
         .len()
-        > zyglance_plugin_sdk::MAX_MESSAGE_BYTES
+        > request_limit(&method)
     {
         return Err("插件请求超过大小限制".into());
     }

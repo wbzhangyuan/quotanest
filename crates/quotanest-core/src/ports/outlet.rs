@@ -38,6 +38,10 @@ pub trait Outlet: Send + Sync {
 
     /// 推送一条事件（回合完成、额度告警等），语义同样是发送即忘。
     fn emit(&self, event: HudEvent);
+    /// 额度通知在采集时绑定账号。默认出口仍只传输原始 HUD 事件。
+    fn emit_for_account(&self, event: HudEvent, _account_key: Option<String>) {
+        self.emit(event);
+    }
 
     /// 出口自身状态流：连接数、最近一次成功时间、错误信息，供诊断和 UI 展示。
     ///

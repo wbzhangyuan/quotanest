@@ -79,10 +79,59 @@ pub struct SanitizedUsageEvent {
     pub w: u64,
 }
 
+impl From<&quotanest_core::domain::UsageEvent> for SanitizedUsageEvent {
+    fn from(event: &quotanest_core::domain::UsageEvent) -> Self {
+        let session = event.session_id.as_deref().filter(|s| !s.trim().is_empty());
+        // 旧版 Codex 的序号和行偏移都带机器绝对路径。只改汇总身份，保留原账本键。
+        let stable_key = event.key.split_once(':').and_then(|(kind, rest)| {
+            let (path, index) = rest.rsplit_once(':')?;
+            if event.vendor != "codex"
+                || !matches!(kind, "c" | "n")
+                || index.parse::<u64>().is_err()
+            {
+                return None;
+            }
+            let name = path.rsplit(['/', '\\']).next()?;
+            let identity = session.or_else(|| {
+                (name.starts_with("rollout-") && name.ends_with(".jsonl")).then_some(name)
+            })?;
+            Some(format!("codex:{kind}:{identity}:{index}"))
+        });
+        Self {
+            k: hash_usage_token(stable_key.as_deref().unwrap_or(&event.key)),
+            s: session.map(hash_usage_token),
+            t: event.at.timestamp_micros(),
+            v: event.vendor.clone(),
+            m: event.model.clone(),
+            i: event.input,
+            o: event.output,
+            r: event.cache_read,
+            w: event.cache_write,
+        }
+    }
+}
+
 /// `GET /usage-events` 的脱敏只读响应，支持按修订号跳过重复拉取。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum LanUsageEventsResponse {
+    Retry,
+    #[serde(rename_all = "camelCase")]
+    Count {
+        server_name: String,
+        event_count: u64,
+    },
+    #[serde(rename_all = "camelCase")]
+    Page {
+        server_name: String,
+        revision: String,
+        min_at_us: Option<i64>,
+        max_at_us: Option<i64>,
+        events: Vec<SanitizedUsageEvent>,
+        next_cursor: Option<i64>,
+        generation: String,
+        through: i64,
+    },
     #[serde(rename_all = "camelCase")]
     Unchanged {
         server_id: String,
@@ -647,6 +696,11 @@ struct UsageEventsQuery {
     end: String,
     #[serde(default)]
     known_revision: Option<String>,
+    cursor: Option<i64>,
+    base: Option<String>,
+    range_end: Option<String>,
+    #[serde(default)]
+    count_only: bool,
 }
 
 async fn handle_usage_events(
@@ -675,7 +729,9 @@ async fn handle_usage_events(
     let Ok(start) = DateTime::parse_from_rfc3339(&query.start).map(|at| at.to_utc()) else {
         return (StatusCode::BAD_REQUEST, "invalid start").into_response();
     };
-    let Ok(end) = DateTime::parse_from_rfc3339(&query.end).map(|at| at.to_utc()) else {
+    let Ok(end) = DateTime::parse_from_rfc3339(query.range_end.as_ref().unwrap_or(&query.end))
+        .map(|at| at.to_utc())
+    else {
         return (StatusCode::BAD_REQUEST, "invalid end").into_response();
     };
     if start >= end || end - start > TimeDelta::days(368) {
@@ -684,7 +740,20 @@ async fn handle_usage_events(
     let known_revision = query.known_revision.filter(|value| value.len() <= 64);
 
     let payload = tokio::task::spawn_blocking(move || {
-        let revision = store.usage_revision();
+        if query.count_only {
+            return LanUsageEventsResponse::Count {
+                server_name,
+                event_count: store.usage_event_count(start, end),
+            };
+        }
+        let before = store.snapshot_revision();
+        let revision = hash_usage_token(&format!(
+            "{}:{}:{}:{}",
+            server_id,
+            before,
+            start.timestamp_micros(),
+            end.timestamp_micros()
+        ));
         if known_revision.as_deref() == Some(revision.as_str()) {
             return LanUsageEventsResponse::Unchanged {
                 server_id,
@@ -693,24 +762,47 @@ async fn handle_usage_events(
             };
         }
         let bounds = store.usage_time_bounds();
+        if let Some(cursor) = query.cursor {
+            const LIMIT: u32 = 8192;
+            let generation = hash_usage_token(&format!(
+                "{server_id}:{}:{}:{}",
+                store.append_generation(),
+                start.timestamp_micros(),
+                end.timestamp_micros()
+            ));
+            let cursor = if query.base.as_ref() == Some(&generation) {
+                cursor.max(0)
+            } else {
+                0
+            };
+            let mut rows = store.usage_page(start, end, cursor, LIMIT + 1);
+            let next_cursor = if rows.len() > LIMIT as usize {
+                rows.pop();
+                rows.last().map(|(cursor, _)| *cursor)
+            } else {
+                None
+            };
+            if before != store.snapshot_revision() {
+                return LanUsageEventsResponse::Retry;
+            }
+            return LanUsageEventsResponse::Page {
+                server_name,
+                revision,
+                next_cursor,
+                generation,
+                through: rows.last().map_or(cursor, |(id, _)| *id),
+                min_at_us: bounds.map(|(lo, _)| lo.timestamp_micros()),
+                max_at_us: bounds.map(|(_, hi)| hi.timestamp_micros()),
+                events: rows
+                    .iter()
+                    .map(|(_, event)| SanitizedUsageEvent::from(event))
+                    .collect(),
+            };
+        }
         let events = store
             .usage_events_between(start, end)
-            .into_iter()
-            .map(|event| SanitizedUsageEvent {
-                k: hash_usage_token(&event.key),
-                s: event
-                    .session_id
-                    .as_deref()
-                    .filter(|value| !value.trim().is_empty())
-                    .map(hash_usage_token),
-                t: event.at.timestamp_micros(),
-                v: event.vendor,
-                m: event.model,
-                i: event.input,
-                o: event.output,
-                r: event.cache_read,
-                w: event.cache_write,
-            })
+            .iter()
+            .map(SanitizedUsageEvent::from)
             .collect();
         LanUsageEventsResponse::Changed {
             server_id,

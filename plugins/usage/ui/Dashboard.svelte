@@ -107,7 +107,7 @@
   $effect(() => {
     const currentHistory = history;
     const key = queryKey;
-    if (!mounted || !ready || !currentHistory || unavailable) { speeds = []; return; }
+    if ((page !== "usage" && page !== "devices") || !mounted || !ready || !currentHistory || unavailable) { speeds = []; return; }
     const since = new Date(plan.previousStart).toISOString();
     const until = new Date(plan.end).toISOString();
     let disposed = false;
@@ -142,6 +142,9 @@
     ...(visibleHistory ?? []).map(item => sourceId(item.vendor)),
   ]));
   const visibleSources = $derived(sources.filter(source => visibleSourceIds.has(source.id)));
+  $effect(() => {
+    if (usagePage && page !== "devices" && ready && !unavailable && vendor !== "all" && !visibleSourceIds.has(vendor)) vendor = "all";
+  });
   const trendSeries = $derived(effectiveVendor === "all"
     ? { name: visibleSources.length > 0 ? visibleSources.map(source => source.name).join(" + ") : "全部来源", color: "var(--dash-blue)" }
     : sources.find(source => source.id === effectiveVendor)!);
@@ -248,34 +251,17 @@
       customStart = draftStart; customEnd = draftEnd; range = "custom"; dateError = ""; customDialog.close();
     } catch (cause) { dateError = cause instanceof Error ? cause.message : String(cause); }
   }
-  // 触发一：范围或筛选（统计区间）变化。修订号是整份存档的，不是某个区间的，
-  // 新区间必须取全量——`report` 只作装载前置条件，用 `untrack` 读，
-  // 报告本身的到达由触发二负责，这里不重复响应。
+  let lastRange = "";
   $effect(() => {
+    if (!mounted || !usagePage || !report) return;
     const key = queryKey;
-    if (!mounted) return;
-    if (!untrack(() => report)) return;
-    const from = new Date(plan.previousStart).toISOString();
-    const to = new Date(plan.end).toISOString();
-    historyError = "";
-    void historyLoader.load(key, from, to, "range").then(syncHistory);
+    const reason = lastRange !== key ? "range" : retry !== lastHistoryRetry ? "retry" : "report";
+    lastHistoryRetry = retry;
+    lastRange = key;
+    if (reason !== "report") historyError = "";
+    void historyLoader.load(key, new Date(plan.previousStart).toISOString(), new Date(plan.end).toISOString(), reason).then(syncHistory);
   });
-  // 触发二：报告到达。键不变时带上已记的修订号，交给命令层判断存档变没变；
-  // `retry`（「重试历史查询」「刷新」「重连」三处递增）变化的这一轮强制不带，
-  // 不信任缓存的修订号。区间读用 `untrack`，范围变化已经由触发一负责。
-  $effect(() => {
-    if (!mounted) return;
-    const rep = report;
-    const bump = retry;
-    if (!rep) return;
-    const key = untrack(() => queryKey);
-    const from = untrack(() => new Date(plan.previousStart).toISOString());
-    const to = untrack(() => new Date(plan.end).toISOString());
-    const forced = bump !== lastHistoryRetry;
-    lastHistoryRetry = bump;
-    historyError = "";
-    void historyLoader.load(key, from, to, forced ? "retry" : "report").then(syncHistory);
-  });
+  let reconnect: () => Promise<void> = async () => {};
   async function act(label: string, command: () => Promise<void>): Promise<void> {
     if (pending) return;
     pending = label;
@@ -328,19 +314,38 @@
       } catch { if (!disposed) settingsError = "订阅应用设置失败，重新打开窗口可重试。"; }
     })();
     const timer = setInterval(() => now = new Date(), 30000);
-    void (async () => {
+    let reportStop: UnlistenFn | undefined;
+    let statusStop: UnlistenFn | undefined;
+    let connecting = false;
+    reconnect = async () => {
+      if (connecting || disposed) return;
+      connecting = true;
       try {
-        keep(await ipc.onReport(next => { if (!disposed) { reportVersion++; desktopReport = next; loading = false; now = new Date(); if (error === connectionError) error = null; } }));
-        keep(await ipc.onStatus(next => { if (!disposed) { statusVersion++; status = next; } }));
+        if (!reportStop) {
+          reportStop = await ipc.onReport(next => {
+            if (!disposed) { reportVersion++; desktopReport = next; loading = false; now = new Date(); }
+          });
+          keep(reportStop);
+        }
+        if (disposed) return;
+        if (!statusStop) {
+          statusStop = await ipc.onStatus(next => {
+            if (!disposed) { statusVersion++; status = next; }
+          });
+          keep(statusStop);
+        }
+        if (disposed) return;
         const rv = reportVersion, sv = statusVersion;
         const [snapshot, state] = await Promise.all([ipc.reportSnapshot(), ipc.status()]);
         if (!disposed) {
           if (rv === reportVersion) desktopReport = snapshot;
           if (sv === statusVersion) status = state;
+          error = null;
         }
       } catch { if (!disposed) error = connectionError; }
-      finally { if (!disposed) loading = false; }
-    })();
+      finally { connecting = false; if (!disposed) loading = false; }
+    };
+    void reconnect();
     return () => { mounted = false; disposed = true; clearInterval(timer); listeners.forEach(off => off()); };
   });
 </script>
@@ -406,7 +411,7 @@
     <header class="page-header"><div><h1>{activePage === "overview" ? "额度与用量" : navigation.find(item => item.id === activePage)?.label}</h1>{#if usagePage && activePage !== "devices"}<p>多设备 · 一站式 AI 用量管理</p>{:else if activePage === "annual"}<p>本地隐私聚合 · 年度 Token 汇总与高清卡片导出</p>{/if}</div>
       {#if usagePage && activePage !== "devices"}<div class="header-meta"><span>Token {updatedLabel(report?.generatedAt,true,timeZone)}</span><span class="meta-divider" aria-hidden="true">|</span><span title="应用统计时区">{zone}</span></div>{/if}
     </header>
-    {#if error}<div class="alert" role="alert">{error}<button disabled={pending !== null} onclick={() => void act("重连", async () => { desktopReport = await ipc.reportSnapshot(); retry++; })}>重试</button></div>{/if}
+    {#if error}<div class="alert" role="alert">{error}<button disabled={pending !== null} onclick={() => void reconnect()}>重试</button></div>{/if}
     {#if settingsError}<p class="alert" role="alert">{settingsError}</p>{/if}
     {#if historyError && usagePage}<div class="alert" role="alert">{historyError}<button onclick={() => retry++}>重试历史查询</button></div>{/if}
     {#if usagePage && page !== "devices"}<div class="filters"><div class="source-filters"><div class="segmented agents segmented-control" role="group" aria-label="筛选模型来源"><button class:selected={vendor === "all"} aria-pressed={vendor === "all"} onclick={() => vendor = "all"}>{page === "overview" ? "全部平台" : "全部模型"}</button>{#each visibleSources as source}<button class:selected={vendor === source.id} aria-pressed={vendor === source.id} onclick={() => vendor = source.id}>{source.name}</button>{/each}</div></div>

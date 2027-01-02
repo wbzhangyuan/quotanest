@@ -65,8 +65,8 @@ async fn bundles_authorize_only_declared_capabilities_and_revoke_native_contribu
     assert!(host.authorize("calendar", "usage.read").is_err());
     assert!(host.authorize("usage", "calendar.read").is_err());
     assert!(host.authorize("usage", "usage.export").is_ok());
-    assert!(host.authorize("usage", "notifications.read").is_ok());
-    assert!(host.authorize("usage", "notifications.send").is_ok());
+    assert!(host.authorize("usage", "notifications.read").is_err());
+    assert!(host.authorize("usage", "notifications.send").is_err());
     assert!(host.authorize("calendar", "notifications.send").is_err());
     assert!(host.authorize("system", "notch.control").is_err());
     assert_eq!(host.native_metrics().len(), 11);

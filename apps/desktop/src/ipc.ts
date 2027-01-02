@@ -5,9 +5,8 @@
 // quotanest-desktop 的 ts-rs 镜像导出，都落在同一个目录。
 
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { LogicalSize } from "@tauri-apps/api/dpi";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import type { Check } from "$protocol/Check";
 import type { DesktopReport } from "$protocol/DesktopReport";
@@ -132,23 +131,25 @@ export const onNotificationStatus = (handler: (next: NotificationStatus) => void
 export const onWindowFocus = (handler: () => void): Promise<UnlistenFn> =>
   listen<boolean>("tauri://focus", () => handler());
 
+export const onPopoverShown = (handler: (maxHeight: number) => void): Promise<UnlistenFn> =>
+  listen<number>("popover-shown", (event) => handler(event.payload));
+
+/** 把宿主计算出的当前屏幕弹窗最大逻辑高度同步到 CSS 变量。 */
+export function applyPopoverMaxHeight(maxHeight: number): void {
+  if (!Number.isFinite(maxHeight) || maxHeight <= 0) return;
+  document.documentElement.style.setProperty("--popover-max-height", `${Math.floor(maxHeight)}px`);
+}
+
 /**
- * 把当前窗口的高度调成 `height`（逻辑像素），宽度保持不动。
+ * 把当前弹窗窗口的高度调成 `height`（逻辑像素），宽度保持不动。
  *
- * 弹窗高度取决于检测到几家 Agent、每家几行额度，配置里写死一个高度不是矮就是空，
- * 于是渲染完按内容量一次。宽度从当前窗口读回来换算，不在前端另抄一份固定宽度。
+ * 由 Rust 侧按托盘所在目标屏幕的工作区与菜单栏安全高度夹紧并重新约束位置，
+ * 避免从外接大屏切到本机内建屏时窗口超出屏幕、标题栏被菜单栏遮挡或底部按钮不可见。
  * 不在 tauri 里（纯 vite 预览）时静默跳过。
  */
-export async function fitWindowHeight(height: number): Promise<void> {
-  if (!isTauri()) return;
-  const win = getCurrentWindow();
-  const monitor = await currentMonitor();
-  // 用屏幕工作区的逻辑像素留出边距，超长列表交给弹窗内容区滚动。
-  const maxHeight = monitor
-    ? Math.max(1, Math.floor(monitor.workArea.size.height / monitor.scaleFactor) - 32)
-    : 720;
-  document.documentElement.style.setProperty("--popover-max-height", `${maxHeight}px`);
-  const factor = await win.scaleFactor();
-  const current = (await win.innerSize()).toLogical(factor);
-  await win.setSize(new LogicalSize(current.width, Math.min(maxHeight, Math.ceil(height))));
+export async function fitWindowHeight(height: number): Promise<number> {
+  if (!isTauri()) return 720;
+  const maxHeight = await invoke<number>("fit_popover_height", { height: Math.ceil(height) });
+  applyPopoverMaxHeight(maxHeight);
+  return maxHeight;
 }

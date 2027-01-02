@@ -18,6 +18,9 @@
   const busy = $derived(pending !== null);
 
   let root = $state<HTMLElement | null>(null);
+  let contentEl = $state<HTMLElement | null>(null);
+  let contentInner = $state<HTMLElement | null>(null);
+  let requestFit: ((force?: boolean) => void) | null = null;
 
   const runtime = $derived(status?.runtime ?? null);
   const started = $derived(runtime?.started ?? false);
@@ -66,7 +69,8 @@
     void (async () => {
       try {
         keep(await ipc.onDesktopSettings((next) => { settingsVersion++; settings = next; }));
-        keep(await ipc.onWindowFocus(() => { void loadSettings(); }));
+        keep(await ipc.onWindowFocus(() => { void loadSettings(); requestFit?.(true); }));
+        keep(await ipc.onPopoverShown((maxHeight) => { ipc.applyPopoverMaxHeight(maxHeight); requestFit?.(true); }));
         keep(await ipc.onStatus(statuses.accept));
       } catch (cause) {
         fail("订阅事件", cause);
@@ -87,10 +91,13 @@
     };
   });
 
-  // 窗口高度按内容走：Agent 数与每家的额度行数都由报告决定，配置里写死会留白或截断。
-  // 只在高度真变了才调窗口——`setSize` 会改视口，回头又触发一次观测，不比对就是死循环。
+  // 窗口高度按自然内容走：Agent 数与每家额度行数都由报告决定，配置里写死会留白或截断。
+  // `.popover` 受 `min(100vh, --popover-max-height)` 约束确保顶栏与底栏永不裁切，
+  // 因此用 `root + content 溢出量` 测量自然高度，并在切屏／聚焦时强制按目标屏幕重算。
   $effect(() => {
     const element = root;
+    const content = contentEl;
+    const inner = contentInner;
     if (element === null) {
       return;
     }
@@ -98,11 +105,20 @@
     let applied = 0;
     let frame = 0;
     let fitting = false;
+    let pendingForce = false;
     let disposed = false;
 
+    const measureDesiredHeight = (): number => {
+      const boxHeight = element.getBoundingClientRect().height;
+      const overflow = content ? Math.max(0, content.scrollHeight - content.clientHeight) : 0;
+      return Math.ceil(boxHeight + overflow);
+    };
+
     // 下一帧再调整原生窗口，避免在 ResizeObserver 通知中改变布局形成循环。
-    const schedule = (): void => {
-      if (!disposed && frame === 0) {
+    const schedule = (force = false): void => {
+      if (disposed) return;
+      if (force) pendingForce = true;
+      if (frame === 0) {
         frame = requestAnimationFrame(() => {
           frame = 0;
           void fit();
@@ -111,8 +127,10 @@
     };
     const fit = async (): Promise<void> => {
       if (disposed || fitting) return;
-      const height = Math.ceil(element.getBoundingClientRect().height);
-      if (height <= 0 || height === applied) return;
+      const force = pendingForce;
+      pendingForce = false;
+      const height = measureDesiredHeight();
+      if (height <= 0 || (!force && height === applied)) return;
       fitting = true;
       try {
         await ipc.fitWindowHeight(height);
@@ -123,17 +141,21 @@
         console.error("调整弹窗高度失败", cause);
       } finally {
         fitting = false;
-        if (!disposed && Math.ceil(element.getBoundingClientRect().height) !== applied) {
+        const latest = measureDesiredHeight();
+        if (!disposed && (pendingForce || (latest > 0 && Math.abs(latest - applied) > 1))) {
           schedule();
         }
       }
     };
 
-    const observer = new ResizeObserver(schedule);
+    requestFit = schedule;
+    const observer = new ResizeObserver(() => schedule());
     observer.observe(element);
-    schedule();
+    if (inner) observer.observe(inner);
+    schedule(true);
     return () => {
       disposed = true;
+      if (requestFit === schedule) requestFit = null;
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
@@ -147,19 +169,18 @@
     <p class="error">{error}</p>
   {/if}
 
-  <div class="content">
-    {#if settings}<PluginSlots slot="popover" {timeZone}/>{/if}
+  <div class="content" bind:this={contentEl}>
+    <div class="content-inner" bind:this={contentInner}>
+      {#if settings}<PluginSlots slot="popover" {timeZone}/>{/if}
+    </div>
   </div>
 
   <Actions
     {pending}
-    pushEnabled={settings?.preferences.messagePushEnabled ?? false}
-    settingsReady={settings !== null}
     {started}
     {busy}
     onMain={() => void act("打开主界面", ipc.openMain)}
     onRefresh={() => void act("立即刷新", ipc.refresh)}
-    onToggle={() => void act("预警推送", async () => { if (settings) settings = await ipc.setMessagePush(!settings.preferences.messagePushEnabled); })}
     onQuit={() => void act("退出", ipc.quit)}
   />
 </div>
@@ -168,7 +189,7 @@
   .popover {
     display: flex;
     flex-direction: column;
-    max-height: var(--popover-max-height, 720px);
+    max-height: min(100vh, var(--popover-max-height, 720px));
     border: 1px solid var(--rim);
     border-radius: 16px;
     background: var(--popover-bg, var(--surface));
@@ -176,13 +197,16 @@
     overflow: hidden;
   }
   .content {
-    display: flex;
-    flex-direction: column;
-    gap: 9px;
+    flex: 1 1 auto;
     padding: 10px 12px 12px;
     min-height: 0;
     overflow-y: auto;
     scrollbar-width: thin;
+  }
+  .content-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
   }
   .error {
     margin: 0 12px;

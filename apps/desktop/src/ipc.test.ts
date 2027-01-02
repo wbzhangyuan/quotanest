@@ -2,46 +2,40 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const native = vi.hoisted(() => ({
   isTauri: vi.fn(() => true),
-  setSize: vi.fn(async () => {}),
-  currentMonitor: vi.fn(async () => ({ scaleFactor: 2, workArea: { size: { height: 1200 } } })),
+  invoke: vi.fn(async (_cmd: string, _args?: unknown) => 568),
 }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), isTauri: native.isTauri }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: native.invoke, isTauri: native.isTauri }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/api/window", () => ({
-  currentMonitor: native.currentMonitor,
-  getCurrentWindow: () => ({
-    scaleFactor: async () => 2,
-    innerSize: async () => ({ toLogical: () => ({ width: 380 }) }),
-    setSize: native.setSize,
-  }),
+  getCurrentWindow: () => ({ label: "popover" }),
 }));
-import { fitWindowHeight } from "./ipc";
+import { applyPopoverMaxHeight, fitWindowHeight } from "./ipc";
 
 describe("弹窗按额度内容调整高度", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     native.isTauri.mockReturnValue(true);
+    native.invoke.mockResolvedValue(568);
     vi.stubGlobal("document", { documentElement: { style: { setProperty: vi.fn() } } });
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("增加或移除额度行后高度都能跟随变化，宽度保持不变", async () => {
-    await fitWindowHeight(510.2);
-    await fitWindowHeight(418);
-    expect(native.setSize.mock.calls.map((args: unknown[]) => args[0])).toEqual([
-      expect.objectContaining({ width: 380, height: 511 }),
-      expect.objectContaining({ width: 380, height: 418 }),
+  it("增加或移除额度行后将向上取整的自然高度传给宿主并同步上限", async () => {
+    expect(await fitWindowHeight(510.2)).toBe(568);
+    expect(await fitWindowHeight(418)).toBe(568);
+    expect(native.invoke.mock.calls).toEqual([
+      ["fit_popover_height", { height: 511 }],
+      ["fit_popover_height", { height: 418 }],
     ]);
-  });
-  it("Retina 屏幕换算逻辑高度，超出工作区时限制高度供内容区滚动", async () => {
-    await fitWindowHeight(1000);
-    expect(native.setSize).toHaveBeenCalledWith(expect.objectContaining({ width: 380, height: 568 }));
     expect(document.documentElement.style.setProperty).toHaveBeenCalledWith("--popover-max-height", "568px");
+  });
+  it("切屏广播可立即收紧弹窗最大高度 CSS 变量", () => {
+    applyPopoverMaxHeight(998.6);
+    expect(document.documentElement.style.setProperty).toHaveBeenCalledWith("--popover-max-height", "998px");
   });
   it("浏览器验收不调用原生窗口接口", async () => {
     native.isTauri.mockReturnValue(false);
-    await fitWindowHeight(510);
-    expect(native.currentMonitor).not.toHaveBeenCalled();
-    expect(native.setSize).not.toHaveBeenCalled();
+    expect(await fitWindowHeight(510)).toBe(720);
+    expect(native.invoke).not.toHaveBeenCalled();
   });
 });

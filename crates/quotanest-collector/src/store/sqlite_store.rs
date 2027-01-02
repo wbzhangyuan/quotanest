@@ -290,6 +290,8 @@ pub struct SqliteStore {
     /// 读取时叠加的 `PRAGMA data_version` 补上。不进 `Store` 端口、不进线协议——
     /// 只给上层（`usage_history` 命令）判断历史用量要不要重新读取。
     usage_revision: AtomicU64,
+    instance: u128,
+    rewrite_epoch: AtomicU64,
 }
 
 impl SqliteStore {
@@ -416,6 +418,12 @@ impl SqliteStore {
             imported,
             last_error: Mutex::new(None),
             usage_revision,
+            rewrite_epoch: AtomicU64::new(0),
+            instance: {
+                let mut bytes = [0; 16];
+                getrandom::fill(&mut bytes).expect("操作系统随机源不可用");
+                u128::from_le_bytes(bytes)
+            },
         })
     }
 
@@ -491,11 +499,54 @@ impl SqliteStore {
         })
     }
 
+    /// 进程内计数重启时会复位，跨设备缓存需要额外区分每次打开的账本。
+    pub fn snapshot_revision(&self) -> String {
+        format!("{:032x}:{}", self.instance, self.usage_revision())
+    }
+
+    /// 纯追加保持不变。改写、撤回、另一个连接写入及重启使旧游标失效。
+    pub fn append_generation(&self) -> String {
+        self.read("append_generation", |conn| {
+            let version: i64 = conn.query_row("PRAGMA data_version", [], |row| row.get(0))?;
+            Ok(format!(
+                "{:032x}:{version}:{}",
+                self.instance,
+                self.rewrite_epoch.load(Ordering::Acquire)
+            ))
+        })
+    }
+
+    pub fn usage_event_count(&self, start: DateTime<Utc>, end: DateTime<Utc>) -> u64 {
+        self.read("usage_event_count", |conn| {
+            conn.query_row(
+                "SELECT count(*) FROM usage_event WHERE at_us >= ?1 AND at_us < ?2",
+                params![start.timestamp_micros(), end.timestamp_micros()],
+                |row| row.get::<_, i64>(0).map(|n| n as u64),
+            )
+        })
+    }
+
+    /// rowid 仅在当前修订内用于翻页，允许同一微秒出现任意多条记录。
+    pub fn usage_page(
+        &self,
+        start: DateTime<Utc>,
+        end: DateTime<Utc>,
+        after: i64,
+        limit: u32,
+    ) -> Vec<(i64, UsageEvent)> {
+        self.read("usage_page", |conn| {
+            let mut statement = conn.prepare(&format!(
+                "SELECT {EVENT_COLUMNS}, rowid AS cursor FROM usage_event NOT INDEXED WHERE rowid > ?1 AND at_us >= ?2 AND at_us < ?3 ORDER BY rowid LIMIT ?4"
+            ))?;
+            statement.query_map(params![after,start.timestamp_micros(),end.timestamp_micros(),limit], |row| Ok((row.get("cursor")?,event_from_row(row)?)))?.collect()
+        })
+    }
+
     /// 账本事件的时间跨度（最早与最晚事件 UTC 时间），用于确定可选统计年份。
     pub fn usage_time_bounds(&self) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
         self.read("usage_time_bounds", |conn| {
             conn.query_row(
-                "SELECT MIN(at_us), MAX(at_us) FROM usage_event",
+                "SELECT (SELECT MIN(at_us) FROM usage_event), (SELECT MAX(at_us) FROM usage_event)",
                 [],
                 |row| {
                     let min: Option<i64> = row.get(0)?;
@@ -695,6 +746,9 @@ impl Store for SqliteStore {
             let mut underflow = Vec::new();
             for event in events {
                 let recorded = record_one(tx, event)?;
+                if recorded.rewritten {
+                    self.rewrite_epoch.fetch_add(1, Ordering::AcqRel);
+                }
                 changed |= recorded.changed;
                 underflow.extend(recorded.warning);
             }
@@ -710,6 +764,7 @@ impl Store for SqliteStore {
 
     fn forget_source(&self, source: &str) {
         let underflow = self.write("forget_source", |tx| {
+            self.rewrite_epoch.fetch_add(1,Ordering::AcqRel);
             let held: Vec<(String, String)> = {
                 let mut statement =
                     tx.prepare("SELECT vendor, key FROM usage_event_source WHERE source = ?1")?;
@@ -807,6 +862,7 @@ impl Store for SqliteStore {
 /// [`record_one`] 的结果：这一条有没有改动事件表，以及桶减出负数时的警告。
 struct Recorded {
     changed: bool,
+    rewritten: bool,
     warning: Option<String>,
 }
 
@@ -822,6 +878,7 @@ fn record_one(tx: &Transaction<'_>, event: &UsageEvent) -> rusqlite::Result<Reco
         write_event(tx, event)?;
         apply_to_bucket(tx, event, true)?;
         return Ok(Recorded {
+            rewritten: false,
             changed: true,
             warning: None,
         });
@@ -841,6 +898,7 @@ fn record_one(tx: &Transaction<'_>, event: &UsageEvent) -> rusqlite::Result<Reco
     };
     if updated == existing {
         return Ok(Recorded {
+            rewritten: false,
             changed: false,
             warning: None,
         });
@@ -850,6 +908,7 @@ fn record_one(tx: &Transaction<'_>, event: &UsageEvent) -> rusqlite::Result<Reco
     write_event(tx, &updated)?;
     apply_to_bucket(tx, &updated, true)?;
     Ok(Recorded {
+        rewritten: true,
         changed: true,
         warning,
     })

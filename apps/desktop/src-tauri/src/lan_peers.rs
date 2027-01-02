@@ -3,11 +3,13 @@
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use quotanest_collector::outlets::lan::{LanUsageEventsResponse, SanitizedUsageEvent};
+use quotanest_collector::outlets::lan::{
+    LanUsageEventsResponse, SanitizedUsageEvent, hash_usage_token,
+};
 use quotanest_collector::platform::restrict_to_owner;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
@@ -104,12 +106,40 @@ pub struct AnnualPeerStatus {
 #[derive(Debug, Clone)]
 struct CachedPeerYear {
     revision: String,
+    legacy: bool,
+    generation: String,
+    through: i64,
     min_at_us: Option<i64>,
     max_at_us: Option<i64>,
-    events: Vec<SanitizedUsageEvent>,
+    events: PeerPages,
 }
 
-type CacheKey = (String, i64, i64);
+/// 分页共享不可变内容，追加记录时仅复制页指针。
+#[derive(Debug, Clone, Default)]
+pub struct PeerPages {
+    pub(crate) pages: Vec<Arc<Vec<SanitizedUsageEvent>>>,
+}
+impl PeerPages {
+    pub fn len(&self) -> usize {
+        self.pages.iter().map(|p| p.len()).sum()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.pages.is_empty()
+    }
+    pub fn iter(&self) -> impl Iterator<Item = &SanitizedUsageEvent> {
+        self.pages.iter().flat_map(|p| p.iter())
+    }
+    pub fn shares_prefix(&self, old: &Self) -> bool {
+        self.pages.len() >= old.pages.len()
+            && self
+                .pages
+                .iter()
+                .zip(&old.pages)
+                .all(|(a, b)| Arc::ptr_eq(a, b))
+    }
+}
+
+type CacheKey = (String, String, i64, i64);
 
 fn peer_cache() -> &'static Mutex<HashMap<CacheKey, CachedPeerYear>> {
     static CACHE: OnceLock<Mutex<HashMap<CacheKey, CachedPeerYear>>> = OnceLock::new();
@@ -255,6 +285,11 @@ pub fn upsert_peer_in_path(path: &Path, input: LanPeerUpsert) -> Result<Vec<LanP
     }
 
     save_peers_to_path(path, &peers)?;
+    if let Some(id) = input.id.as_deref()
+        && let Ok(mut cache) = peer_cache().lock()
+    {
+        cache.retain(|(peer_id, ..), _| peer_id != id.trim());
+    }
     Ok(peers.iter().map(LanPeerInfo::from).collect())
 }
 
@@ -268,7 +303,7 @@ pub fn remove_peer_in_path(path: &Path, id: &str) -> Result<Vec<LanPeerInfo>, St
     }
     save_peers_to_path(path, &peers)?;
     if let Ok(mut cache) = peer_cache().lock() {
-        cache.retain(|(peer_id, _, _), _| peer_id != id);
+        cache.retain(|(peer_id, ..), _| peer_id != id);
     }
     Ok(peers.iter().map(LanPeerInfo::from).collect())
 }
@@ -442,61 +477,195 @@ pub async fn probe_peer(
     start: DateTime<Utc>,
     end: DateTime<Utc>,
 ) -> LanPeerProbeResult {
-    let query = format!(
-        "/usage-events?start={}&end={}",
-        url_encode_component(&start.to_rfc3339()),
-        url_encode_component(&end.to_rfc3339()),
-    );
-    match http_get_json(host, port, &query, Some(token)).await {
-        Ok((200, body)) => match serde_json::from_slice::<LanUsageEventsResponse>(&body) {
-            Ok(LanUsageEventsResponse::Changed {
-                server_name,
-                events,
-                ..
-            }) => LanPeerProbeResult {
-                ok: true,
-                server_name: Some(server_name),
-                event_count: Some(events.len() as u64),
-                message: format!("连接成功，已读取 {} 条年度记录", events.len()),
-            },
-            Ok(LanUsageEventsResponse::Unchanged { server_name, .. }) => LanPeerProbeResult {
-                ok: true,
-                server_name: Some(server_name),
-                event_count: Some(0),
-                message: "连接成功".into(),
-            },
-            Err(_) => LanPeerProbeResult {
-                ok: false,
-                server_name: None,
-                event_count: None,
-                message: "远端返回的数据格式无效".into(),
-            },
+    let peer = StoredLanPeer {
+        id: String::new(),
+        name: String::new(),
+        host: host.into(),
+        port,
+        token: token.into(),
+        enabled: true,
+    };
+    match read_snapshot(&peer, start, end, None, true).await {
+        Ok((name, count, _)) => LanPeerProbeResult {
+            ok: true,
+            server_name: Some(name),
+            event_count: Some(count),
+            message: format!("连接成功，已读取 {count} 条年度记录"),
         },
-        Ok((403, _)) => LanPeerProbeResult {
+        Err((_, message)) => LanPeerProbeResult {
             ok: false,
             server_name: None,
             event_count: None,
-            message: "配对令牌不正确，请核对该设备的 ~/.quotanest/config.json".into(),
-        },
-        Ok((404, _)) | Ok((503, _)) => LanPeerProbeResult {
-            ok: false,
-            server_name: None,
-            event_count: None,
-            message: "远端 QuotaNest 尚未升级至支持跨设备年度汇总的版本".into(),
-        },
-        Ok((status, _)) => LanPeerProbeResult {
-            ok: false,
-            server_name: None,
-            event_count: None,
-            message: format!("远端返回异常状态码 HTTP {status}"),
-        },
-        Err(error) => LanPeerProbeResult {
-            ok: false,
-            server_name: None,
-            event_count: None,
-            message: error,
+            message,
         },
     }
+}
+
+// 兼容只识别 start/end 的旧服务端，限制每段 28 天。新版以 rangeEnd 指明
+// 整个查询区间，使用稳定游标分页。全部分页通过校验后才能替换上次完整快照。
+type FetchError = (&'static str, String);
+const CHANGED: &str = "同步期间账本发生变化";
+async fn read_snapshot(
+    peer: &StoredLanPeer,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+    cached: Option<&CachedPeerYear>,
+    probe: bool,
+) -> Result<(String, u64, Option<CachedPeerYear>), FetchError> {
+    use LanUsageEventsResponse::*;
+    let mut begin = start;
+    let base = cached.filter(|c| !c.legacy);
+    let mut generation = base.map(|c| c.generation.clone()).unwrap_or_default();
+    let mut cursor = base.map_or(0, |c| c.through);
+    let mut through = cursor;
+    let mut legacy = false;
+    let mut prior_revision = None;
+    let mut events = PeerPages::default();
+    let mut old_pages = None;
+    let mut count = 0;
+    let mut fingerprint = String::new();
+    let mut segment = chrono::TimeDelta::days(28);
+    for _ in 0..1024 {
+        let stop = (begin + segment).min(end);
+        let mut query = format!(
+            "/usage-events?start={}&end={}&rangeEnd={}&cursor={cursor}&countOnly={probe}",
+            url_encode_component(&begin.to_rfc3339()),
+            url_encode_component(&stop.to_rfc3339()),
+            url_encode_component(&end.to_rfc3339())
+        );
+        if !generation.is_empty() {
+            query.push_str("&base=");
+            query.push_str(&url_encode_component(&generation));
+        }
+        let reusable = cached.filter(|v| !v.legacy && prior_revision.is_none());
+        if let Some(item) = reusable {
+            query.push_str("&knownRevision=");
+            query.push_str(&url_encode_component(&item.revision));
+        }
+        let body = match http_get_json(&peer.host, peer.port, &query, Some(&peer.token)).await {
+            Ok((200, body)) => body,
+            Ok((403, _)) => return Err(("auth", "配对令牌无效".into())),
+            Ok((404 | 503, _)) => {
+                return Err(("error", "远端 QuotaNest 需升级以支持跨设备年度汇总".into()));
+            }
+            Ok((status, _)) => return Err(("error", format!("远端返回 HTTP {status}"))),
+            Err(e) if e.contains("48 MB") && segment.num_seconds() > 1 && cursor == 0 => {
+                segment = segment / 2;
+                continue;
+            }
+            Err(e) => return Err(("offline", e)),
+        };
+        let response = serde_json::from_slice(&body)
+            .map_err(|_| ("error", "远端返回的数据格式无效".into()))?;
+        let (name, rev, min_at_us, max_at_us, batch, next) = match response {
+            Retry => return Err(("error", CHANGED.into())),
+            Count {
+                server_name,
+                event_count,
+            } if probe => return Ok((server_name, event_count, None)),
+            Unchanged {
+                server_name,
+                revision,
+                ..
+            } if reusable.is_some_and(|item| item.revision == revision) => {
+                return Ok((server_name, 0, cached.cloned()));
+            }
+            Page {
+                server_name,
+                revision,
+                min_at_us,
+                max_at_us,
+                events,
+                next_cursor,
+                generation: received,
+                through: last,
+            } if !legacy && !probe => {
+                if received != generation {
+                    if prior_revision.is_some() {
+                        return Err(("error", CHANGED.into()));
+                    }
+                    cursor = 0;
+                    generation = received;
+                } else if prior_revision.is_none()
+                    && let Some(previous) = base
+                {
+                    old_pages = Some(previous.events.clone());
+                }
+                if last < cursor
+                    || (!events.is_empty() && last == cursor)
+                    || next_cursor.is_some_and(|n| n != last)
+                {
+                    return Err(("error", "增量游标无效".into()));
+                }
+                through = last;
+                (
+                    server_name,
+                    revision,
+                    min_at_us,
+                    max_at_us,
+                    events,
+                    next_cursor,
+                )
+            }
+            Changed {
+                server_name,
+                revision,
+                min_at_us,
+                max_at_us,
+                events,
+                ..
+            } if prior_revision.is_none() || legacy => {
+                legacy = true;
+                fingerprint.push_str(&hash_usage_token(
+                    std::str::from_utf8(&body).map_err(|_| ("error", "编码异常".into()))?,
+                ));
+                (server_name, revision, min_at_us, max_at_us, events, None)
+            }
+            _ => return Err(("error", "同步协议响应与请求不匹配".into())),
+        };
+        if prior_revision.as_ref().is_some_and(|old| old != &rev) {
+            return Err(("error", CHANGED.into()));
+        }
+        prior_revision = Some(rev.clone());
+        let upper = if legacy { stop } else { end };
+        if batch
+            .iter()
+            .any(|e| e.t < begin.timestamp_micros() || e.t >= upper.timestamp_micros())
+            || next.is_some_and(|n| n <= cursor || batch.is_empty())
+        {
+            return Err(("error", "分页游标或时间范围无效".into()));
+        }
+        count += batch.len() as u64;
+        if let Some(previous) = old_pages.take() {
+            events = previous;
+        }
+        if !probe && !batch.is_empty() {
+            events.pages.push(Arc::new(batch));
+        }
+        if let Some(n) = next {
+            cursor = n;
+            continue;
+        }
+        if legacy && stop < end {
+            begin = stop;
+            continue;
+        }
+        let snapshot = (!probe).then(|| CachedPeerYear {
+            revision: if legacy {
+                hash_usage_token(&fingerprint)
+            } else {
+                rev
+            },
+            legacy,
+            min_at_us,
+            max_at_us,
+            events,
+            generation,
+            through,
+        });
+        return Ok((name, count, snapshot));
+    }
+    Err(("error", "年度记录分页数过多".into()))
 }
 
 /// 单台远端设备在年度拉取中的结果（含事件、时间边界、修订号与状态）。
@@ -504,7 +673,7 @@ pub struct PeerAnnualFetch {
     pub status: AnnualPeerStatus,
     pub revision_part: String,
     pub bounds: Option<(DateTime<Utc>, DateTime<Utc>)>,
-    pub events: Vec<SanitizedUsageEvent>,
+    pub events: PeerPages,
 }
 
 /// 拉取单台已启用局域网设备的脱敏年度事件；优先复用修订号缓存，离线时优雅降级。
@@ -513,8 +682,13 @@ pub async fn fetch_peer_annual(
     start: DateTime<Utc>,
     end: DateTime<Utc>,
 ) -> PeerAnnualFetch {
-    let cache_key: CacheKey = (
+    let identity = hash_usage_token(&format!(
+        "{:?}",
+        (&peer.host, peer.port, &peer.token, &peer.name)
+    ));
+    let cache_key = (
         peer.id.clone(),
+        identity.clone(),
         start.timestamp_micros(),
         end.timestamp_micros(),
     );
@@ -522,110 +696,44 @@ pub async fn fetch_peer_annual(
         .lock()
         .ok()
         .and_then(|map| map.get(&cache_key).cloned());
-
-    let mut query = format!(
-        "/usage-events?start={}&end={}",
-        url_encode_component(&start.to_rfc3339()),
-        url_encode_component(&end.to_rfc3339()),
-    );
-    if let Some(item) = &cached {
-        query.push_str("&knownRevision=");
-        query.push_str(&url_encode_component(&item.revision));
+    let mut result = read_snapshot(&peer, start, end, cached.as_ref(), false).await;
+    if matches!(&result,Err((_,message)) if message==CHANGED) {
+        result = read_snapshot(&peer, start, end, None, false).await;
     }
-
-    match http_get_json(&peer.host, peer.port, &query, Some(&peer.token)).await {
-        Ok((200, body)) => match serde_json::from_slice::<LanUsageEventsResponse>(&body) {
-            Ok(LanUsageEventsResponse::Unchanged { revision, .. }) => {
-                if let Some(item) = cached {
-                    let bounds = item.min_at_us.zip(item.max_at_us).and_then(|(lo, hi)| {
-                        DateTime::from_timestamp_micros(lo).zip(DateTime::from_timestamp_micros(hi))
-                    });
-                    return PeerAnnualFetch {
-                        status: AnnualPeerStatus {
-                            id: peer.id.clone(),
-                            name: peer.name,
-                            host: peer.host,
-                            port: peer.port,
-                            status: "online".into(),
-                            event_count: item.events.len() as u64,
-                            error: None,
-                        },
-                        revision_part: format!("{}:{revision}", peer.id),
-                        bounds,
-                        events: item.events,
-                    };
-                }
-                PeerAnnualFetch {
-                    status: AnnualPeerStatus {
-                        id: peer.id.clone(),
-                        name: peer.name,
-                        host: peer.host,
-                        port: peer.port,
-                        status: "online".into(),
-                        event_count: 0,
-                        error: None,
-                    },
-                    revision_part: format!("{}:{revision}", peer.id),
-                    bounds: None,
-                    events: Vec::new(),
-                }
+    let mut fetched = match result {
+        Ok((_, _, Some(item))) => {
+            if let Ok(mut map) = peer_cache().lock() {
+                map.insert(cache_key, item.clone());
             }
-            Ok(LanUsageEventsResponse::Changed {
-                revision,
-                min_at_us,
-                max_at_us,
-                events,
-                ..
-            }) => {
-                if let Ok(mut map) = peer_cache().lock() {
-                    map.insert(
-                        cache_key,
-                        CachedPeerYear {
-                            revision: revision.clone(),
-                            min_at_us,
-                            max_at_us,
-                            events: events.clone(),
-                        },
-                    );
-                }
-                let bounds = min_at_us.zip(max_at_us).and_then(|(lo, hi)| {
-                    DateTime::from_timestamp_micros(lo).zip(DateTime::from_timestamp_micros(hi))
-                });
-                PeerAnnualFetch {
-                    status: AnnualPeerStatus {
-                        id: peer.id.clone(),
-                        name: peer.name,
-                        host: peer.host,
-                        port: peer.port,
-                        status: "online".into(),
-                        event_count: events.len() as u64,
-                        error: None,
-                    },
-                    revision_part: format!("{}:{revision}", peer.id),
-                    bounds,
-                    events,
-                }
+            peer_result(peer, Some(item), "online", None)
+        }
+        Err(("auth", e)) => {
+            if let Ok(mut map) = peer_cache().lock() {
+                map.remove(&cache_key);
             }
-            Err(_) => fallback_peer(peer, cached, "error", "远端返回的数据格式无效".into()),
-        },
-        Ok((403, _)) => fallback_peer(peer, cached, "error", "配对令牌无效".into()),
-        Ok((404, _)) | Ok((503, _)) => fallback_peer(
-            peer,
-            cached,
-            "error",
-            "远端 QuotaNest 需升级以支持跨设备年度汇总".into(),
-        ),
-        Ok((status, _)) => fallback_peer(peer, cached, "error", format!("远端返回 HTTP {status}")),
-        Err(error) => fallback_peer(peer, cached, "offline", error),
-    }
+            peer_result(peer, None, "error", Some(e))
+        }
+        Err((kind, e)) => peer_result(peer, cached, kind, Some(e)),
+        _ => peer_result(peer, cached, "error", Some("年度记录缺失".into())),
+    };
+    fetched.revision_part = hash_usage_token(&format!(
+        "{}:{identity}:{:?}",
+        fetched.revision_part, fetched.status.error
+    ));
+    fetched
 }
 
-fn fallback_peer(
+fn peer_result(
     peer: StoredLanPeer,
     cached: Option<CachedPeerYear>,
     kind: &str,
-    error: String,
+    error: Option<String>,
 ) -> PeerAnnualFetch {
+    let status = if cached.is_some() && error.is_some() {
+        "cached"
+    } else {
+        kind
+    };
     if let Some(item) = cached {
         let bounds = item.min_at_us.zip(item.max_at_us).and_then(|(lo, hi)| {
             DateTime::from_timestamp_micros(lo).zip(DateTime::from_timestamp_micros(hi))
@@ -636,11 +744,11 @@ fn fallback_peer(
                 name: peer.name,
                 host: peer.host,
                 port: peer.port,
-                status: "cached".into(),
+                status: status.into(),
                 event_count: item.events.len() as u64,
-                error: Some(format!("已回退使用缓存（{error}）")),
+                error: error.map(|e| format!("已回退使用缓存（{e}）")),
             },
-            revision_part: format!("{}:cached:{}", peer.id, item.revision),
+            revision_part: format!("{}:{status}:{}", peer.id, item.revision),
             bounds,
             events: item.events,
         };
@@ -653,10 +761,10 @@ fn fallback_peer(
             port: peer.port,
             status: kind.into(),
             event_count: 0,
-            error: Some(error),
+            error,
         },
         revision_part: format!("{}:{kind}", peer.id),
         bounds: None,
-        events: Vec::new(),
+        events: PeerPages::default(),
     }
 }

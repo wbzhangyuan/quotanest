@@ -49,29 +49,29 @@ describe("全局设置搜索", () => {
     expect(searchSettings("弹窗 番茄钟")[0].page).toBe("plugins");
     expect(searchSettings("日历").some(item => item.id === "popover-calendar" && item.page === "plugins")).toBe(true);
   });
-  it("插件设置全部定位到本插件，宿主总开关和间距仍独立", () => {
+  it("插件设置全部定位到本插件，宿主总开关和间距仍独立且不包含预警通知", () => {
     expect(searchSettings("上传速度数据长度")[0]).toMatchObject({ page: "plugins", pluginId: "system" });
     expect(searchSettings("显示农历")[0]).toMatchObject({ page: "plugins", pluginId: "calendar" });
-    expect(searchSettings("文字预警变色")[0]).toMatchObject({ page: "plugins", pluginId: "usage" });
+    expect(searchSettings("文字预警变色")).toEqual([]);
     expect(searchSettings("任务栏显示")[0]).toMatchObject({ page: "menu" });
     expect(searchSettings("项目间距")[0]).toMatchObject({ page: "menu" });
-    expect(searchSettings("启用预警通知")[0]).toMatchObject({ page: "notifications" });
-    expect(searchSettings("启用预警通知")[0].pluginId).toBeUndefined();
-    expect(settingsPages.map(page => page.id)).toEqual(["general", "account", "menu", "notifications", "plugins", "environment", "about"]);
+    expect(searchSettings("启用预警通知")).toEqual([]);
+    expect(settingsPages.map(page => page.id)).toEqual(["general", "account", "menu", "plugins", "environment", "about"]);
   });
   it("跨词匹配均需满足，无结果不返回无关项", () => {
     expect(searchSettings("任务栏 时区")).toEqual([]);
     expect(searchSettings("not-a-setting")).toEqual([]);
   });
-  it("搜索分类可展开正确的 AI 标签，空规则及条件字段保留回退定位", () => {
-    for (const [label, tab] of [["弹窗显示", "display"], ["主界面显示", "dashboard-display"], ["AI 额度预警规则", "alerts"]]) {
+  it("搜索分类可展开正确的 AI 标签，条件字段保留回退定位", () => {
+    for (const [label, tab] of [["弹窗显示", "display"], ["主界面显示", "dashboard-display"]]) {
       expect(searchSettings(label)[0]).toMatchObject({
         page: "plugins",
         pluginId: "usage",
         target: `[data-plugin-settings="usage"] [data-preference-tab="${tab}"]`,
       });
     }
-    expect(searchSettings("预警阈值")[0].fallback).toBe('[data-plugin-settings="usage"] .rules-page');
+    expect(searchSettings("AI 额度预警规则")).toEqual([]);
+    expect(searchSettings("预警阈值")).toEqual([]);
     expect(searchSettings("获取频率")[0]).toMatchObject({ page: "plugins", pluginId: "usage" });
     expect(searchSettings("大周参考日期")[0].fallback).toBe('[data-plugin-settings="calendar"] [data-setting="calendar-schedule"]');
   });

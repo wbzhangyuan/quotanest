@@ -315,7 +315,7 @@ pub fn warning_rules(
         .map(|rule| {
             (
                 (rule.vendor.clone(), rule.account_key.clone()),
-                rule.text_warning.then_some(rule.warning_percent),
+                (rule.text_warning || rule.message_push).then_some(rule.warning_percent),
             )
         })
         .collect()

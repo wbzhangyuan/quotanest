@@ -490,12 +490,23 @@ export function buildAnnualCardModel(
   }
 
   const vendorTotal = Math.max(1, summary.vendors.reduce((acc, v) => acc + v.totalTokens, 0));
-  const vendors: AnnualVendorBar[] = summary.vendors.slice(0, 4).map((item, idx) => ({
+  const visible = summary.vendors.length <= 4 ? summary.vendors : [
+    ...summary.vendors.slice(0, 3),
+    { vendor: "other", totalTokens: summary.vendors.slice(3).reduce((sum, item) => sum + item.totalTokens, 0) },
+  ];
+  // 取整后的余数按小数部分分配，保证合计恰为 100%。
+  const shares = visible.map(v => v.totalTokens * 100 / vendorTotal);
+  const rounded = shares.map(Math.floor);
+  const remaining = shares.some(value => value > 0) ? 100 - rounded.reduce((sum, value) => sum + value, 0) : 0;
+  shares.map((v, i) => ({ i, fraction: v - rounded[i] }))
+    .sort((a, b) => b.fraction - a.fraction).slice(0, remaining)
+    .forEach(({ i }) => rounded[i]++);
+  const vendors: AnnualVendorBar[] = visible.map((item, idx) => ({
     vendor: item.vendor,
-    name: sourceName(item.vendor),
+    name: item.vendor === "other" ? "其他" : sourceName(item.vendor),
     color: VENDOR_PALETTE[item.vendor] ?? FALLBACK_COLORS[idx % FALLBACK_COLORS.length],
     totalTokens: item.totalTokens,
-    sharePct: Math.round((item.totalTokens / vendorTotal) * 100),
+    sharePct: rounded[idx],
   }));
 
   // 合并同名模型（含不同思考档位与跨 vendor 同名模型），生成 Top 3 名称与环形图占比（Top 9 + 其他）

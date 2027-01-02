@@ -211,6 +211,12 @@ pub fn tray_position() -> Position {
     }
 }
 
+/// 弹窗是否挂在顶部托盘下方（macOS 菜单栏在顶部，Windows/Linux 任务栏默认在底部）。
+pub const POPOVER_ANCHOR_TOP: bool = cfg!(target_os = "macos");
+
+/// 副屏 `work_area` 未扣除顶部菜单栏（如 macOS 内建刘海屏）时的保守顶部逻辑预留高度。
+pub const POPOVER_TOP_INSET_LOGICAL: f64 = if cfg!(target_os = "macos") { 44.0 } else { 0.0 };
+
 /// 托盘图标要不要按「模板图标」渲染。
 ///
 /// macOS 的模板图标只取 alpha 通道，由系统按浅色 / 深色菜单栏自动反色，
@@ -432,7 +438,7 @@ pub fn save_usage_csv(directory: &std::path::Path, csv: &str) -> Result<String, 
 }
 
 const PNG_SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
-const MAX_EXPORT_IMAGE_BYTES: usize = 8 * 1024 * 1024;
+pub(crate) const MAX_EXPORT_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 
 fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
     let trimmed = input
